@@ -43,7 +43,7 @@ public partial class MainWindow : Window
     ProcItem Selected => ProcGrid.SelectedItem as ProcItem;
 
     // =====================================================================
-    // Dra-och-släpp (fungerar även när programmet körs som administratör)
+    // Drag and drop (works even when the program runs as administrator)
     // =====================================================================
     void OnSourceInitialized(object sender, EventArgs e)
     {
@@ -53,15 +53,15 @@ public partial class MainWindow : Window
         Native.ChangeWindowMessageFilterEx(hwnd, 0x0049, 1, IntPtr.Zero); // WM_COPYGLOBALDATA
         HwndSource.FromHwnd(hwnd)?.AddHook(WndProc);
         EnableShellDrop(hwnd);
-        // WPF kan registrera sitt OLE-droppmål lite senare – ta bort det igen när fönstret visats.
+        // WPF may register its OLE drop target a bit later – remove it again once the window is shown.
         ContentRendered += (_, _) => EnableShellDrop(hwnd);
         Dispatcher.BeginInvoke(new Action(() => EnableShellDrop(hwnd)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     /// <summary>
-    /// WPF registrerar alltid ett OLE-droppmål. Utforskaren använder då OLE-dra-och-släpp, som Windows
-    /// blockerar mellan vanliga program och program som körs som administratör. Utan OLE-mål faller
-    /// Utforskaren tillbaka på WM_DROPFILES, som vi släpper igenom med ChangeWindowMessageFilterEx.
+    /// WPF always registers an OLE drop target. Explorer then uses OLE drag and drop, which Windows
+    /// blocks between normal programs and programs running as administrator. Without an OLE target
+    /// Explorer falls back to WM_DROPFILES, which we let through with ChangeWindowMessageFilterEx.
     /// </summary>
     static void EnableShellDrop(IntPtr hwnd)
     {
@@ -72,7 +72,7 @@ public partial class MainWindow : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        // Ctrl+V med en fil kopierad i Utforskaren = analysera den (reserv om dra-och-släpp blockeras)
+        // Ctrl+V with a file copied in Explorer = analyze it (fallback if drag and drop is blocked)
         if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control && !(e.OriginalSource is TextBox or PasswordBox))
         {
             try
@@ -104,7 +104,7 @@ public partial class MainWindow : Window
     }
 
     // =====================================================================
-    // Processer
+    // Processes
     // =====================================================================
     async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshProcesses();
 
@@ -115,7 +115,7 @@ public partial class MainWindow : Window
         int? keepPid = Selected?.Pid;
         try
         {
-            SetStatus("Läser processer, autostart och nätverk…");
+            SetStatus("Reading processes, autostart and network…");
             var (list, auto, net) = await Task.Run(() =>
             {
                 var l = ProcessScanner.GetAll();
@@ -135,7 +135,7 @@ public partial class MainWindow : Window
             BuildTree();
             Reselect(keepPid);
 
-            SetStatus($"{list.Count} processer. Kontrollerar digitala signaturer…");
+            SetStatus($"{list.Count} processes. Checking digital signatures…");
             await Task.Run(() =>
             {
                 Parallel.ForEach(list, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) },
@@ -149,9 +149,9 @@ public partial class MainWindow : Window
             Reselect(keepPid);
 
             int hi = list.Count(p => p.Score >= 40), med = list.Count(p => p.Score is >= 15 and < 40);
-            SetStatus($"{list.Count} processer – {hi} hög risk, {med} medelrisk. {net.Count} nätverksanslutningar. {auto.Count} autostart-poster. Admin: {(IsAdmin() ? "ja" : "NEJ – begränsad insyn")}");
+            SetStatus($"{list.Count} processes – {hi} high risk, {med} medium risk. {net.Count} network connections. {auto.Count} autostart entries. Admin: {(IsAdmin() ? "yes" : "NO – limited visibility")}");
         }
-        catch (Exception ex) { SetStatus("Fel vid uppdatering: " + ex.Message); }
+        catch (Exception ex) { SetStatus("Error while refreshing: " + ex.Message); }
         finally { _refreshing = false; }
     }
 
@@ -169,16 +169,16 @@ public partial class MainWindow : Window
         {
             List<Finding> f;
             try { f = Heuristics.EvaluateProcess(p, map, auto, counts); }
-            catch (Exception ex) { f = new List<Finding> { new(Risk.Info, "Analysfel: " + ex.Message) }; }
+            catch (Exception ex) { f = new List<Finding> { new(Risk.Info, "Analysis error: " + ex.Message) }; }
             p.Findings = f;
             p.Score = Scoring.Score(f);
         }
-        // Andra passet: barn till högriskprocesser
+        // Second pass: children of high-risk processes
         foreach (var p in list)
         {
             if (p.ParentAlive && map.TryGetValue(p.ParentPid, out var parent) && parent.Score >= 40 && parent.Pid > 4)
             {
-                var f = new List<Finding>(p.Findings) { new(Risk.Medium, $"Startad av högriskprocessen {parent.Name} ({parent.Pid})") };
+                var f = new List<Finding>(p.Findings) { new(Risk.Medium, $"Started by the high-risk process {parent.Name} ({parent.Pid})") };
                 p.Findings = f;
                 p.Score = Scoring.Score(f);
             }
@@ -222,23 +222,23 @@ public partial class MainWindow : Window
     {
         var sb = new StringBuilder();
         sb.AppendLine($"{p.Name}   (PID {p.Pid})");
-        sb.AppendLine($"RISK: {p.RiskText.ToUpper()}   (poäng {p.Score})");
+        sb.AppendLine($"RISK: {p.RiskText.ToUpper()}   (score {p.Score})");
         sb.AppendLine();
-        sb.AppendLine("FYND:");
-        if (p.Findings.Count == 0) sb.AppendLine("  (inga)");
+        sb.AppendLine("FINDINGS:");
+        if (p.Findings.Count == 0) sb.AppendLine("  (none)");
         foreach (var f in p.Findings.OrderByDescending(f => f.Level)) sb.AppendLine("  " + f);
         sb.AppendLine();
-        sb.AppendLine("EGENSKAPER:");
+        sb.AppendLine("PROPERTIES:");
         void L(string k, string v) => sb.AppendLine($"  {k,-14} {v}");
-        L("Sökväg", p.Path ?? "(okänd)");
-        L("Kommandorad", p.CommandLine ?? "(kunde inte läsas)");
-        L("Användare", p.User);
-        L("Startad", p.StartedText);
-        L("Förälder", p.ParentDisplay);
-        L("Signatur", p.Sig == null ? "(kontrolleras…)" : $"{p.Sig.Short}  {p.Sig.Signer}  {p.Sig.Message}".Trim());
+        L("Path", p.Path ?? "(unknown)");
+        L("Command line", p.CommandLine ?? "(could not be read)");
+        L("User", p.User);
+        L("Started", p.StartedText);
+        L("Parent", p.ParentDisplay);
+        L("Signature", p.Sig == null ? "(checking…)" : $"{p.Sig.Short}  {p.Sig.Signer}  {p.Sig.Message}".Trim());
 
         sb.AppendLine();
-        sb.AppendLine("FÖRÄLDRAKEDJA (vem startade processen):");
+        sb.AppendLine("PARENT CHAIN (who started the process):");
         var cur = p; var seen = new HashSet<int>(); int depth = 0;
         while (cur != null && seen.Add(cur.Pid))
         {
@@ -249,45 +249,45 @@ public partial class MainWindow : Window
         if (cur == null && depth > 0)
         {
             var last = _map.Values.FirstOrDefault(x => seen.Contains(x.Pid) && !x.ParentAlive);
-            if (last != null && last.ParentPid != 0) sb.AppendLine($"  {new string(' ', depth * 2)}↑ (process {last.ParentPid} har avslutats)");
+            if (last != null && last.ParentPid != 0) sb.AppendLine($"  {new string(' ', depth * 2)}↑ (process {last.ParentPid} has exited)");
         }
 
         var kids = _map.Values.Where(x => x.ParentAlive && x.ParentPid == p.Pid && x.Pid != p.Pid).ToList();
         sb.AppendLine();
-        sb.AppendLine($"BARNPROCESSER ({kids.Count}):");
+        sb.AppendLine($"CHILD PROCESSES ({kids.Count}):");
         foreach (var k in kids) sb.AppendLine($"  {k.Name} ({k.Pid})  [{k.RiskText}]");
 
         var net = _net.Where(n => n.Pid == p.Pid).ToList();
         sb.AppendLine();
-        sb.AppendLine($"NÄTVERK ({net.Count} anslutningar/portar, se fliken Nätverk):");
+        sb.AppendLine($"NETWORK ({net.Count} connections/ports, see the Network tab):");
         foreach (var n in net.Where(n => n.State == "ESTABLISHED").Take(15))
         {
             string extra = string.Join("  ", new[] { n.RemoteHost, n.Country, n.Org }.Where(s => !string.IsNullOrEmpty(s)));
             sb.AppendLine($"  {n.Proto} {n.Local} → {n.Remote}" + (extra.Length > 0 ? "   " + extra : ""));
         }
-        foreach (var n in net.Where(n => n.State == "LISTEN").Take(10)) sb.AppendLine($"  {n.Proto} lyssnar på {n.Local}");
+        foreach (var n in net.Where(n => n.State == "LISTEN").Take(10)) sb.AppendLine($"  {n.Proto} listening on {n.Local}");
         return sb.ToString();
     }
 
     async void OpenFiles_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } p) return;
-        SetStatus($"Läser öppna filer för {p.Name} ({p.Pid})…");
+        SetStatus($"Reading open files for {p.Name} ({p.Pid})…");
         try
         {
             var files = await Task.Run(() => HandleScanner.Scan(p.Pid));
             _files = files; _filesPid = p.Pid;
             FilesGrid.ItemsSource = files;
             FilesTab.IsSelected = true;
-            SetStatus($"{files.Count} öppna filer i {p.Name} ({p.Pid}).");
+            SetStatus($"{files.Count} open files in {p.Name} ({p.Pid}).");
         }
-        catch (Exception ex) { SetStatus("Fel: " + ex.Message); }
+        catch (Exception ex) { SetStatus("Error: " + ex.Message); }
     }
 
     async void Dlls_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } p) return;
-        SetStatus($"Läser och kontrollerar DLL:er för {p.Name} ({p.Pid})…");
+        SetStatus($"Reading and checking DLLs for {p.Name} ({p.Pid})…");
         try
         {
             var rows = await Task.Run(() =>
@@ -310,9 +310,9 @@ public partial class MainWindow : Window
             _dlls = rows; _dllsPid = p.Pid;
             DllGrid.ItemsSource = rows;
             DllTab.IsSelected = true;
-            SetStatus($"{rows.Count} moduler i {p.Name} – {rows.Count(r => r.Score >= 15)} flaggade, {rows.Count(r => r.Sig?.State != SigState.Valid)} utan giltig signatur.");
+            SetStatus($"{rows.Count} modules in {p.Name} – {rows.Count(r => r.Score >= 15)} flagged, {rows.Count(r => r.Sig?.State != SigState.Valid)} without a valid signature.");
         }
-        catch (Exception ex) { SetStatus($"Kunde inte läsa DLL:er för {p.Name}: {ex.Message}"); }
+        catch (Exception ex) { SetStatus($"Could not read DLLs for {p.Name}: {ex.Message}"); }
     }
 
     async void AnalyzeProcFile_Click(object sender, RoutedEventArgs e)
@@ -323,9 +323,9 @@ public partial class MainWindow : Window
     async void ProcVt_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } p || string.IsNullOrEmpty(p.Path)) return;
-        SetStatus("Frågar VirusTotal…");
+        SetStatus("Querying VirusTotal…");
         string res = await VtLookup(p.Path);
-        SetStatus("VirusTotal-svar mottaget.");
+        SetStatus("VirusTotal response received.");
         DetailsBox.Text = BuildDetails(p) + "\nVIRUSTOTAL:\n" + res;
         MessageBox.Show(this, res, "VirusTotal – " + p.Name);
     }
@@ -335,15 +335,15 @@ public partial class MainWindow : Window
     async void Kill_Click(object sender, RoutedEventArgs e)
     {
         if (Selected is not { } p) return;
-        if (MessageBox.Show(this, $"Avsluta {p.Name} (PID {p.Pid})?\n\nOsparat arbete i programmet går förlorat. Att avsluta systemprocesser kan krascha Windows.",
-                "Avsluta process", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(this, $"Kill {p.Name} (PID {p.Pid})?\n\nUnsaved work in the program will be lost. Killing system processes can crash Windows.",
+                "Kill process", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         try
         {
             using var pr = Process.GetProcessById(p.Pid);
             pr.Kill();
             pr.WaitForExit(3000);
         }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Kunde inte avsluta"); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not kill"); }
         await RefreshProcesses();
     }
 
@@ -352,13 +352,13 @@ public partial class MainWindow : Window
         if (Selected is not { } p) return;
         var file = AskSave($"process_{p.Name}_{p.Pid}");
         if (file == null) return;
-        var sections = new List<(string, string)> { ("Detaljer", DetailsBox.Text) };
+        var sections = new List<(string, string)> { ("Details", DetailsBox.Text) };
         if (_filesPid == p.Pid && _files != null)
-            sections.Add(($"Öppna filer ({_files.Count})", string.Join("\n", _files.Select(f => f.Path))));
+            sections.Add(($"Open files ({_files.Count})", string.Join("\n", _files.Select(f => f.Path))));
         if (_dllsPid == p.Pid && _dlls != null)
-            sections.Add(($"DLL:er ({_dlls.Count})", string.Join("\n", _dlls.Select(d => $"[{d.RiskText}] {d.Path}  |  {d.SigText} {d.Signer}  |  {d.FlagsText}"))));
+            sections.Add(($"DLLs ({_dlls.Count})", string.Join("\n", _dlls.Select(d => $"[{d.RiskText}] {d.Path}  |  {d.SigText} {d.Signer}  |  {d.FlagsText}"))));
         var net = _net.Where(n => n.Pid == p.Pid).ToList();
-        if (net.Count > 0) sections.Add(("Nätverk", string.Join("\n", net.Select(n => $"{n.Proto} {n.Local} → {n.Remote} {n.State}"))));
+        if (net.Count > 0) sections.Add(("Network", string.Join("\n", net.Select(n => $"{n.Proto} {n.Local} → {n.Remote} {n.State}"))));
         Report.SaveSections(file, $"{p.Name} ({p.Pid})", sections);
         OpenFile(file);
     }
@@ -383,7 +383,7 @@ public partial class MainWindow : Window
 
     void SelectProcess(int pid)
     {
-        if (!_map.TryGetValue(pid, out var p)) { SetStatus($"Process {pid} finns inte i listan (uppdatera?)."); return; }
+        if (!_map.TryGetValue(pid, out var p)) { SetStatus($"Process {pid} is not in the list (refresh?)."); return; }
         if (!FilterProc(p)) { FilterBox.Text = ""; OnlyFlagged.IsChecked = false; _view.Refresh(); }
         ProcTab.IsSelected = true;
         ProcGrid.SelectedItem = p;
@@ -391,7 +391,7 @@ public partial class MainWindow : Window
     }
 
     // =====================================================================
-    // Processträd
+    // Process tree
     // =====================================================================
     void BuildTree()
     {
@@ -428,19 +428,19 @@ public partial class MainWindow : Window
     }
 
     // =====================================================================
-    // Nätverk
+    // Network
     // =====================================================================
     async void RefreshNet_Click(object sender, RoutedEventArgs e)
     {
         _net = await Task.Run(() => { try { return NetScanner.GetAll(); } catch { return new List<NetConn>(); } });
         ShowNet();
-        SetStatus($"{_net.Count} nätverksanslutningar.");
+        SetStatus($"{_net.Count} network connections.");
         await LookupNet();
     }
 
     bool _lookingUp;
 
-    /// <summary>Slår upp domännamn (och land om det är valt) för fjärradresserna i bakgrunden.</summary>
+    /// <summary>Looks up domain names (and country if enabled) for the remote addresses in the background.</summary>
     async Task LookupNet()
     {
         if (_lookingUp) return;
@@ -485,10 +485,10 @@ public partial class MainWindow : Window
         IEnumerable<NetConn> q = _net;
         q = NetMode.SelectedIndex switch
         {
-            0 => q.Where(n => n.Direction == "Ut" && n.IsExternal),
-            1 => q.Where(n => n.Direction is "Ut" or "In" && n.IsExternal),
+            0 => q.Where(n => n.Direction == "Out" && n.IsExternal),
+            1 => q.Where(n => n.Direction is "Out" or "In" && n.IsExternal),
             2 => q.Where(n => n.Direction == "In" && n.IsExternal),
-            3 => q.Where(n => n.Direction == "Lyssnar"),
+            3 => q.Where(n => n.Direction == "Listening"),
             _ => q
         };
         if (f.Length > 0)
@@ -511,7 +511,7 @@ public partial class MainWindow : Window
     }
 
     // =====================================================================
-    // Filanalys
+    // File analysis
     // =====================================================================
     async Task AnalyzeFile(string path)
     {
@@ -525,8 +525,8 @@ public partial class MainWindow : Window
 
         if (File.Exists(path))
         {
-            FileReportBox.Text = "Analyserar " + path + " …";
-            SetStatus("Analyserar fil…");
+            FileReportBox.Text = "Analyzing " + path + " …";
+            SetStatus("Analyzing file…");
             try
             {
                 var auto = _auto;
@@ -535,15 +535,15 @@ public partial class MainWindow : Window
                 _fileReport = rep;
                 FileReportBox.Text = rep.ToText();
             }
-            catch (Exception ex) { FileReportBox.Text = "Fel vid analys: " + ex.Message; }
+            catch (Exception ex) { FileReportBox.Text = "Analysis error: " + ex.Message; }
         }
         else if (Directory.Exists(path))
         {
-            FileReportBox.Text = $"Mapp: {path}\n\nVisar nedan vilka processer som har filer öppna i mappen (eller undermappar).";
+            FileReportBox.Text = $"Folder: {path}\n\nShowing below which processes have files open in the folder (or subfolders).";
         }
         else
         {
-            FileReportBox.Text = "Filen eller mappen finns inte: " + path;
+            FileReportBox.Text = "The file or folder does not exist: " + path;
             return;
         }
         await FindFileUsers(path);
@@ -551,8 +551,8 @@ public partial class MainWindow : Window
 
     async Task FindFileUsers(string path)
     {
-        FileUsersHeader.Text = "Söker processer som använder filen (skannar alla öppna handtag)…";
-        SetStatus("Söker processer som använder filen…");
+        FileUsersHeader.Text = "Searching for processes using the file (scanning all open handles)…";
+        SetStatus("Searching for processes using the file…");
         try
         {
             var users = await Task.Run(() => HandleScanner.FindUsers(path));
@@ -560,11 +560,11 @@ public partial class MainWindow : Window
             _fileUsers = users;
             FileUsersGrid.ItemsSource = users;
             FileUsersHeader.Text = users.Count == 0
-                ? "Ingen process använder filen just nu."
-                : $"{users.Select(u => u.Pid).Distinct().Count()} process(er) använder filen:";
-            SetStatus("Klar.");
+                ? "No process is using the file right now."
+                : $"{users.Select(u => u.Pid).Distinct().Count()} process(es) using the file:";
+            SetStatus("Done.");
         }
-        catch (Exception ex) { FileUsersHeader.Text = "Fel: " + ex.Message; }
+        catch (Exception ex) { FileUsersHeader.Text = "Error: " + ex.Message; }
     }
 
     async void AnalyzePath_Click(object sender, RoutedEventArgs e) => await AnalyzeFile(FilePathBox.Text);
@@ -576,22 +576,22 @@ public partial class MainWindow : Window
 
     async void BrowseFile_Click(object sender, RoutedEventArgs e)
     {
-        var d = new OpenFileDialog { Title = "Välj fil att undersöka", Filter = "Alla filer (*.*)|*.*", DereferenceLinks = false };
+        var d = new OpenFileDialog { Title = "Choose a file to investigate", Filter = "All files (*.*)|*.*", DereferenceLinks = false };
         if (d.ShowDialog(this) == true) await AnalyzeFile(d.FileName);
     }
 
     async void BrowseFolder_Click(object sender, RoutedEventArgs e)
     {
-        var d = new OpenFolderDialog { Title = "Välj mapp" };
+        var d = new OpenFolderDialog { Title = "Choose folder" };
         if (d.ShowDialog(this) == true) await AnalyzeFile(d.FolderName);
     }
 
     async void FileVt_Click(object sender, RoutedEventArgs e)
     {
         if (_filePath == null || !File.Exists(_filePath)) return;
-        SetStatus("Frågar VirusTotal…");
+        SetStatus("Querying VirusTotal…");
         _fileVt = await VtLookup(_filePath);
-        SetStatus("VirusTotal-svar mottaget.");
+        SetStatus("VirusTotal response received.");
         if (_fileReport != null) FileReportBox.Text = _fileReport.ToText() + "\nVIRUSTOTAL:\n" + _fileVt;
         MessageBox.Show(this, _fileVt, "VirusTotal – " + Path.GetFileName(_filePath));
     }
@@ -611,11 +611,11 @@ public partial class MainWindow : Window
     void ExportFile_Click(object sender, RoutedEventArgs e)
     {
         if (_filePath == null) return;
-        var file = AskSave("fil_" + Path.GetFileName(_filePath));
+        var file = AskSave("file_" + Path.GetFileName(_filePath));
         if (file == null) return;
-        var sections = new List<(string, string)> { ("Analys", _fileReport?.ToText() ?? FileReportBox.Text) };
+        var sections = new List<(string, string)> { ("Analysis", _fileReport?.ToText() ?? FileReportBox.Text) };
         if (_fileUsers != null)
-            sections.Add(("Processer som använder filen", _fileUsers.Count == 0 ? "(inga)" :
+            sections.Add(("Processes using the file", _fileUsers.Count == 0 ? "(none)" :
                 string.Join("\n", _fileUsers.Select(u => $"{u.Pid,6}  {u.Name,-25} {u.How,-30} {u.Detail}"))));
         if (_fileVt != null) sections.Add(("VirusTotal", _fileVt));
         Report.SaveSections(file, Path.GetFileName(_filePath), sections);
@@ -623,13 +623,13 @@ public partial class MainWindow : Window
     }
 
     // =====================================================================
-    // Inställningar och hjälpfunktioner
+    // Settings and helpers
     // =====================================================================
     void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
         _settings.VirusTotalApiKey = VtKeyBox.Password.Trim();
-        try { _settings.Save(); SetStatus("Inställningar sparade."); }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Kunde inte spara"); }
+        try { _settings.Save(); SetStatus("Settings saved."); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not save"); }
     }
 
     async Task<string> VtLookup(string path)
@@ -639,7 +639,7 @@ public partial class MainWindow : Window
             string h = await Task.Run(() => Hashes.Sha256(path));
             return $"SHA256: {h}\n\n" + await VirusTotal.Lookup(h, _settings.VirusTotalApiKey);
         }
-        catch (Exception ex) { return "Fel vid VirusTotal-uppslag: " + ex.Message; }
+        catch (Exception ex) { return "VirusTotal lookup error: " + ex.Message; }
     }
 
     static void ShowInExplorer(string path)
@@ -663,9 +663,9 @@ public partial class MainWindow : Window
         foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
         var d = new SaveFileDialog
         {
-            Title = "Spara rapport",
+            Title = "Save report",
             FileName = $"WeirdFiles_{name}_{DateTime.Now:yyyyMMdd_HHmm}.html",
-            Filter = "HTML-rapport (*.html)|*.html"
+            Filter = "HTML report (*.html)|*.html"
         };
         return d.ShowDialog(this) == true ? d.FileName : null;
     }

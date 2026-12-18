@@ -12,23 +12,23 @@ public sealed class SignatureInfo
     public string Signer { get; set; } = "";
     public bool Catalog { get; set; }
     public string Message { get; set; } = "";
-    /// <summary>Certifikatkedjan slutar i ett Microsoft-rotcertifikat.</summary>
+    /// <summary>The certificate chain ends in a Microsoft root certificate.</summary>
     public bool MicrosoftRoot { get; set; }
 
     public string Short => State switch
     {
-        SigState.Valid => Catalog ? "Giltig (katalog)" : "Giltig",
-        SigState.Unsigned => "Osignerad",
-        SigState.Invalid => "OGILTIG",
-        SigState.Untrusted => "Ej betrodd",
-        SigState.Expired => "Utgången",
-        SigState.NotApplicable => "Ej signerbar",
-        SigState.Error => "Fel",
+        SigState.Valid => Catalog ? "Valid (catalog)" : "Valid",
+        SigState.Unsigned => "Unsigned",
+        SigState.Invalid => "INVALID",
+        SigState.Untrusted => "Untrusted",
+        SigState.Expired => "Expired",
+        SigState.NotApplicable => "Not signable",
+        SigState.Error => "Error",
         _ => "?"
     };
 }
 
-/// <summary>Kontrollerar Authenticode-signaturer, både inbäddade och via Windows säkerhetskataloger.</summary>
+/// <summary>Verifies Authenticode signatures, both embedded and via Windows security catalogs.</summary>
 public static class Signature
 {
     static readonly ConcurrentDictionary<string, SignatureInfo> Cache = new(StringComparer.OrdinalIgnoreCase);
@@ -36,7 +36,7 @@ public static class Signature
     public static SignatureInfo Check(string path)
     {
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            return new SignatureInfo { State = SigState.Error, Message = "Filen finns inte" };
+            return new SignatureInfo { State = SigState.Error, Message = "File does not exist" };
         string key;
         try { key = path + "|" + File.GetLastWriteTimeUtc(path).Ticks; } catch { key = path; }
         return Cache.GetOrAdd(key, _ => CheckUncached(path));
@@ -67,8 +67,8 @@ public static class Signature
                     return WithSigner(new SignatureInfo { State = SigState.Valid, Catalog = true }, catFile);
                 if (StorePackage(path) is { } pkg) return pkg;
                 if (rc == TRUST_E_SUBJECT_FORM_UNKNOWN)
-                    return new SignatureInfo { State = SigState.NotApplicable, Message = "Filtypen stöder inte signaturer" };
-                return new SignatureInfo { State = SigState.Unsigned, Message = "Ingen digital signatur" };
+                    return new SignatureInfo { State = SigState.NotApplicable, Message = "File type does not support signatures" };
+                return new SignatureInfo { State = SigState.Unsigned, Message = "No digital signature" };
             }
 
             var info = WithSigner(new SignatureInfo { Message = Describe(rc) }, path);
@@ -89,15 +89,15 @@ public static class Signature
 
     static string Describe(int rc) => rc switch
     {
-        TRUST_E_BAD_DIGEST => "Filens innehåll matchar inte signaturen (ändrad efter signering)",
-        TRUST_E_CERT_SIGNATURE => "Certifikatets signatur är ogiltig",
-        CERT_E_EXPIRED => "Certifikatet har gått ut (utan tidsstämpel)",
-        CERT_E_REVOKED => "Certifikatet är återkallat",
-        CERT_E_UNTRUSTEDROOT => "Rotcertifikatet är inte betrott (självsignerat?)",
-        CERT_E_CHAINING => "Certifikatkedjan kunde inte byggas",
-        TRUST_E_EXPLICIT_DISTRUST => "Certifikatet är uttryckligen misstrott",
-        CRYPT_E_SECURITY_SETTINGS => "Blockerad av säkerhetsinställningar",
-        _ => $"WinVerifyTrust-kod 0x{rc:X8}"
+        TRUST_E_BAD_DIGEST => "File content does not match the signature (modified after signing)",
+        TRUST_E_CERT_SIGNATURE => "The certificate signature is invalid",
+        CERT_E_EXPIRED => "The certificate has expired (no timestamp)",
+        CERT_E_REVOKED => "The certificate has been revoked",
+        CERT_E_UNTRUSTEDROOT => "The root certificate is not trusted (self-signed?)",
+        CERT_E_CHAINING => "The certificate chain could not be built",
+        TRUST_E_EXPLICIT_DISTRUST => "The certificate is explicitly distrusted",
+        CRYPT_E_SECURITY_SETTINGS => "Blocked by security settings",
+        _ => $"WinVerifyTrust code 0x{rc:X8}"
     };
 
     static SignatureInfo WithSigner(SignatureInfo info, string signedFile)
@@ -122,8 +122,8 @@ public static class Signature
     }
 
     /// <summary>
-    /// Store/MSIX-appar signeras på paketnivå (AppxSignature.p7x), inte per fil. Mappen WindowsApps är
-    /// skrivskyddad för alla utom Windows själv, så vi läser utgivaren från paketets manifest.
+    /// Store/MSIX apps are signed at package level (AppxSignature.p7x), not per file. The WindowsApps folder is
+    /// read-only for everyone except Windows itself, so the publisher is read from the package manifest.
     /// </summary>
     static SignatureInfo StorePackage(string path)
     {
@@ -146,7 +146,7 @@ public static class Signature
         {
             State = SigState.Valid, Catalog = true, Signer = publisher,
             MicrosoftRoot = publisher.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase),
-            Message = "Store/MSIX-paket i skyddade mappen WindowsApps"
+            Message = "Store/MSIX package in the protected WindowsApps folder"
         };
     }
 
@@ -235,7 +235,7 @@ public static class Signature
             dwUnionChoice = unionChoice,
             pUnion = union,
             dwStateAction = 1,           // WTD_STATEACTION_VERIFY
-            dwProvFlags = 0x10 | 0x1000  // ingen återkallningskontroll, ingen nätverkshämtning
+            dwProvFlags = 0x10 | 0x1000  // no revocation check, no network retrieval
         };
         IntPtr p = Marshal.AllocHGlobal(Marshal.SizeOf<WINTRUST_DATA>());
         try

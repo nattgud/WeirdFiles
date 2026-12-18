@@ -18,20 +18,20 @@ public sealed class FileReport
         var sb = new StringBuilder();
         string lvl = Scoring.Level(Score);
         sb.AppendLine(lvl == "OK"
-            ? $"BEDÖMNING: INGA TYDLIGA VARNINGSTECKEN (poäng {Score})"
-            : $"BEDÖMNING: {lvl.ToUpper()} RISK (poäng {Score})");
+            ? $"VERDICT: NO CLEAR WARNING SIGNS (score {Score})"
+            : $"VERDICT: {lvl.ToUpper()} RISK (score {Score})");
         sb.AppendLine();
-        sb.AppendLine("FYND:");
-        if (Findings.Count == 0) sb.AppendLine("  (inga)");
+        sb.AppendLine("FINDINGS:");
+        if (Findings.Count == 0) sb.AppendLine("  (none)");
         foreach (var f in Findings.OrderByDescending(f => f.Level)) sb.AppendLine("  " + f);
         sb.AppendLine();
-        sb.AppendLine("EGENSKAPER:");
+        sb.AppendLine("PROPERTIES:");
         foreach (var (k, v) in Props) sb.AppendLine($"  {k,-24} {v}");
         return sb.ToString();
     }
 }
 
-/// <summary>Djupanalys av en enskild fil.</summary>
+/// <summary>In-depth analysis of a single file.</summary>
 public static class FileAnalyzer
 {
     const long MaxRead = 256L << 20;
@@ -40,13 +40,13 @@ public static class FileAnalyzer
     {
         var r = new FileReport { Path = path };
         var fi = new FileInfo(path);
-        r.Props.Add(("Sökväg", fi.FullName));
-        r.Props.Add(("Storlek", $"{Text.Size(fi.Length)} ({fi.Length:N0} byte)"));
-        r.Props.Add(("Skapad", fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss")));
-        r.Props.Add(("Ändrad", fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")));
-        r.Props.Add(("Attribut", fi.Attributes.ToString()));
+        r.Props.Add(("Path", fi.FullName));
+        r.Props.Add(("Size", $"{Text.Size(fi.Length)} ({fi.Length:N0} bytes)"));
+        r.Props.Add(("Created", fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss")));
+        r.Props.Add(("Modified", fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss")));
+        r.Props.Add(("Attributes", fi.Attributes.ToString()));
         if (fi.CreationTime > DateTime.Now.AddDays(-3))
-            r.Findings.Add(new Finding(Risk.Info, "Filen skapades de senaste 3 dagarna"));
+            r.Findings.Add(new Finding(Risk.Info, "The file was created within the last 3 days"));
 
         byte[] data = null;
         try
@@ -65,7 +65,7 @@ public static class FileAnalyzer
             }
             else r.Sha256 = Hashes.Sha256(path);
         }
-        catch (Exception ex) { r.Findings.Add(new Finding(Risk.Info, "Kunde inte läsa filen: " + ex.Message)); }
+        catch (Exception ex) { r.Findings.Add(new Finding(Risk.Info, "Could not read the file: " + ex.Message)); }
 
         if (data != null)
         {
@@ -78,19 +78,19 @@ public static class FileAnalyzer
         if (data != null) ContentChecks(path, data, r);
 
         r.Sig = Signature.Check(path);
-        r.Props.Add(("Signatur", r.Sig.Short + (r.Sig.Catalog ? " – via Windows säkerhetskatalog" : "")));
-        if (!string.IsNullOrEmpty(r.Sig.Signer)) r.Props.Add(("Signerad av", r.Sig.Signer));
-        if (!string.IsNullOrEmpty(r.Sig.Message)) r.Props.Add(("Signaturdetalj", r.Sig.Message));
+        r.Props.Add(("Signature", r.Sig.Short + (r.Sig.Catalog ? " – via Windows security catalog" : "")));
+        if (!string.IsNullOrEmpty(r.Sig.Signer)) r.Props.Add(("Signed by", r.Sig.Signer));
+        if (!string.IsNullOrEmpty(r.Sig.Message)) r.Props.Add(("Signature detail", r.Sig.Message));
 
         try
         {
             var vi = FileVersionInfo.GetVersionInfo(path);
             void P(string k, string v) { if (!string.IsNullOrWhiteSpace(v)) r.Props.Add((k, v.Trim())); }
-            P("Företag", vi.CompanyName);
-            P("Beskrivning", vi.FileDescription);
-            P("Produkt", vi.ProductName);
-            P("Ursprungligt namn", vi.OriginalFilename);
-            P("Filversion", vi.FileVersion);
+            P("Company", vi.CompanyName);
+            P("Description", vi.FileDescription);
+            P("Product", vi.ProductName);
+            P("Original name", vi.OriginalFilename);
+            P("File version", vi.FileVersion);
             P("Copyright", vi.LegalCopyright);
         }
         catch { }
@@ -140,39 +140,39 @@ public static class FileAnalyzer
     {
         string ext = Path.GetExtension(path).ToLowerInvariant();
         string type = DetectType(data);
-        r.Props.Add(("Innehållstyp", type ?? "okänd/text"));
-        r.Props.Add(("Entropi (hela filen)", $"{Entropy(data, 0, data.Length):F2} av 8.00"));
+        r.Props.Add(("Content type", type ?? "unknown/text"));
+        r.Props.Add(("Entropy (whole file)", $"{Entropy(data, 0, data.Length):F2} of 8.00"));
 
         if (type != null && ExpectedExt.TryGetValue(type, out var exp) && !exp.Contains(ext))
         {
             if (type == "PE")
-                r.Findings.Add(new Finding(Risk.High, $"Filen är ett körbart program (PE) men har ändelsen '{ext}'"));
+                r.Findings.Add(new Finding(Risk.High, $"The file is an executable program (PE) but has the extension '{ext}'"));
             else
-                r.Findings.Add(new Finding(Risk.Low, $"Innehållet ({type}) matchar inte filändelsen '{ext}'"));
+                r.Findings.Add(new Finding(Risk.Low, $"The content ({type}) does not match the extension '{ext}'"));
         }
 
         if (type == "PE") AnalyzePe(data, r);
 
         if (type == "ZIP" && Contains(data, "vbaProject.bin"))
-            r.Findings.Add(new Finding(Risk.Medium, "Office-dokument med makron (vbaProject.bin)"));
+            r.Findings.Add(new Finding(Risk.Medium, "Office document with macros (vbaProject.bin)"));
         if (type == "OLE" && (Contains(data, "_VBA_PROJECT") || ContainsUnicode(data, "_VBA_PROJECT")))
-            r.Findings.Add(new Finding(Risk.Medium, "Office-dokument med makron (VBA)"));
+            r.Findings.Add(new Finding(Risk.Medium, "Office document with macros (VBA)"));
         if (type == "PDF")
         {
-            if (Contains(data, "/JavaScript") || Contains(data, "/JS")) r.Findings.Add(new Finding(Risk.Medium, "PDF innehåller JavaScript"));
-            if (Contains(data, "/Launch")) r.Findings.Add(new Finding(Risk.High, "PDF försöker starta program (/Launch)"));
-            if (Contains(data, "/EmbeddedFile")) r.Findings.Add(new Finding(Risk.Low, "PDF innehåller inbäddade filer"));
-            if (Contains(data, "/OpenAction") || Contains(data, "/AA")) r.Findings.Add(new Finding(Risk.Low, "PDF kör en åtgärd automatiskt när den öppnas"));
+            if (Contains(data, "/JavaScript") || Contains(data, "/JS")) r.Findings.Add(new Finding(Risk.Medium, "PDF contains JavaScript"));
+            if (Contains(data, "/Launch")) r.Findings.Add(new Finding(Risk.High, "PDF tries to launch programs (/Launch)"));
+            if (Contains(data, "/EmbeddedFile")) r.Findings.Add(new Finding(Risk.Low, "PDF contains embedded files"));
+            if (Contains(data, "/OpenAction") || Contains(data, "/AA")) r.Findings.Add(new Finding(Risk.Low, "PDF runs an action automatically when opened"));
         }
 
         if (type == "LNK")
         {
             string txt = Encoding.Unicode.GetString(data) + "\n" + Encoding.Latin1.GetString(data);
-            Heuristics.ScanText(txt, "Genväg: ", r.Findings);
+            Heuristics.ScanText(txt, "Shortcut: ", r.Findings);
             foreach (var bin in new[] { "powershell", "cmd.exe", "mshta", "wscript", "cscript", "rundll32", "regsvr32", "certutil", "bitsadmin" })
                 if (txt.Contains(bin, StringComparison.OrdinalIgnoreCase))
                 {
-                    r.Findings.Add(new Finding(Risk.Medium, $"Genvägen startar {bin} – vanligt i skadliga genvägar"));
+                    r.Findings.Add(new Finding(Risk.Medium, $"The shortcut launches {bin} – common in malicious shortcuts"));
                     break;
                 }
         }
@@ -181,9 +181,9 @@ public static class FileAnalyzer
             int len = Math.Min(data.Length, 2 << 20);
             string txt = Encoding.UTF8.GetString(data, 0, len);
             if (data.Length > 1 && data[1] == 0) txt = Encoding.Unicode.GetString(data, 0, len & ~1);
-            Heuristics.ScanText(txt, "Innehåll: ", r.Findings);
+            Heuristics.ScanText(txt, "Content: ", r.Findings);
             if (ScriptExt.Contains(ext) && ext is not (".html" or ".htm" or ".svg" or ".py" or ".sh"))
-                r.Findings.Add(new Finding(Risk.Info, $"Skriptfil ({ext}) – körs direkt vid dubbelklick"));
+                r.Findings.Add(new Finding(Risk.Info, $"Script file ({ext}) – runs directly on double-click"));
         }
     }
 
@@ -194,7 +194,7 @@ public static class FileAnalyzer
             int lfa = BitConverter.ToInt32(d, 0x3C);
             if (lfa <= 0 || lfa + 24 > d.Length || BitConverter.ToUInt32(d, lfa) != 0x00004550)
             {
-                r.Findings.Add(new Finding(Risk.Low, "Har MZ-huvud men ogiltig PE-struktur"));
+                r.Findings.Add(new Finding(Risk.Low, "Has an MZ header but invalid PE structure"));
                 return;
             }
             int coff = lfa + 4;
@@ -211,9 +211,9 @@ public static class FileAnalyzer
             bool dotnet = optSize >= (pe64 ? 112 : 96) + 15 * 8 && dd + 15 * 8 <= d.Length && BitConverter.ToUInt32(d, dd + 14 * 8) != 0;
 
             string arch = machine switch { 0x14c => "x86 (32-bit)", 0x8664 => "x64", 0xAA64 => "ARM64", _ => $"0x{machine:X}" };
-            string sub = subsystem switch { 1 => "Drivrutin/native", 2 => "Fönsterprogram (GUI)", 3 => "Konsolprogram", 10 or 11 or 12 => "EFI", _ => subsystem.ToString() };
-            r.Props.Add(("PE-typ", $"{(isDll ? "DLL" : "Program")} {arch}{(dotnet ? " .NET" : "")}, {sub}"));
-            r.Props.Add(("Kompileringstid", ts == 0 ? "0" : DateTimeOffset.FromUnixTimeSeconds(ts).LocalDateTime.ToString("yyyy-MM-dd HH:mm") + " (kan vara slumpvärde)"));
+            string sub = subsystem switch { 1 => "Driver/native", 2 => "Windows app (GUI)", 3 => "Console app", 10 or 11 or 12 => "EFI", _ => subsystem.ToString() };
+            r.Props.Add(("PE type", $"{(isDll ? "DLL" : "Program")} {arch}{(dotnet ? " .NET" : "")}, {sub}"));
+            r.Props.Add(("Compile time", ts == 0 ? "0" : DateTimeOffset.FromUnixTimeSeconds(ts).LocalDateTime.ToString("yyyy-MM-dd HH:mm") + " (may be a random value)"));
 
             int sec = opt + optSize;
             long maxEnd = 0;
@@ -232,23 +232,23 @@ public static class FileAnalyzer
 
                 string ln = name.ToLowerInvariant();
                 if (ln.StartsWith("upx") || ln is ".aspack" or ".adata" or ".mpress1" or ".mpress2" or ".petite" or "pec2" or ".nsp0" or ".nsp1" or ".packed" or ".perplex")
-                    r.Findings.Add(new Finding(Risk.Medium, $"Packad med {name.Trim('.')} – döljer innehållet från antivirus"));
+                    r.Findings.Add(new Finding(Risk.Medium, $"Packed with {name.Trim('.')} – hides the content from antivirus"));
                 else if (ln.StartsWith(".vmp") || ln.StartsWith(".themida") || ln.StartsWith(".winlice") || ln.StartsWith(".enigma"))
-                    r.Findings.Add(new Finding(Risk.Medium, $"Skyddad med {name.Trim('.')} (kodobfuskering – används av både spel och skadlig kod)"));
+                    r.Findings.Add(new Finding(Risk.Medium, $"Protected with {name.Trim('.')} (code obfuscation – used by both games and malware)"));
                 if (exec && ent > 7.2 && rawSize > 8192)
-                    r.Findings.Add(new Finding(Risk.Medium, $"Sektionen {name} har mycket hög entropi ({ent:F2}) – troligen packad/krypterad kod"));
+                    r.Findings.Add(new Finding(Risk.Medium, $"Section {name} has very high entropy ({ent:F2}) – probably packed/encrypted code"));
                 if (exec && write)
-                    r.Findings.Add(new Finding(Risk.Low, $"Sektionen {name} är både skrivbar och körbar (självmodifierande kod)"));
+                    r.Findings.Add(new Finding(Risk.Low, $"Section {name} is both writable and executable (self-modifying code)"));
             }
-            r.Props.Add(("Sektioner (entropi)", string.Join(" ", names)));
+            r.Props.Add(("Sections (entropy)", string.Join(" ", names)));
             if (maxEnd > 0 && d.Length - maxEnd > 1024 * 64)
-                r.Props.Add(("Overlay-data", $"{Text.Size(d.Length - maxEnd)} efter sista sektionen (vanligt i installerare)"));
+                r.Props.Add(("Overlay-data", $"{Text.Size(d.Length - maxEnd)} after the last section (common in installers)"));
             if (subsystem == 1 && !r.Path.EndsWith(".sys", StringComparison.OrdinalIgnoreCase))
-                r.Findings.Add(new Finding(Risk.Medium, "Drivrutin/native-program utan .sys-ändelse"));
+                r.Findings.Add(new Finding(Risk.Medium, "Driver/native program without .sys extension"));
         }
         catch (Exception ex)
         {
-            r.Findings.Add(new Finding(Risk.Low, "Kunde inte tolka PE-strukturen: " + ex.Message));
+            r.Findings.Add(new Finding(Risk.Low, "Could not parse the PE structure: " + ex.Message));
         }
     }
 
@@ -281,7 +281,7 @@ public static class FileAnalyzer
                 string n = data.cStreamName ?? "";
                 if (n == "::$DATA") continue;
                 string sn = n.Split(':').Length > 1 ? n.Split(':')[1] : n;
-                r.Props.Add(("Dold dataström (ADS)", $"{sn} ({data.StreamSize} byte)"));
+                r.Props.Add(("Alternate data stream (ADS)", $"{sn} ({data.StreamSize} bytes)"));
                 if (sn.Equals("Zone.Identifier", StringComparison.OrdinalIgnoreCase))
                 {
                     try
@@ -289,12 +289,12 @@ public static class FileAnalyzer
                         string z = File.ReadAllText(path + ":Zone.Identifier");
                         foreach (var line in z.Split('\n').Select(l => l.Trim()))
                         {
-                            if (line.StartsWith("ZoneId=")) r.Props.Add(("Zon", line.Substring(7) switch
+                            if (line.StartsWith("ZoneId=")) r.Props.Add(("Zone", line.Substring(7) switch
                             {
-                                "0" => "Lokal dator", "1" => "Intranät", "2" => "Betrodd plats", "3" => "INTERNET (nedladdad)", "4" => "Spärrad plats", var x => x
+                                "0" => "Local computer", "1" => "Intranet", "2" => "Trusted site", "3" => "INTERNET (downloaded)", "4" => "Restricted site", var x => x
                             }));
-                            if (line.StartsWith("HostUrl=")) r.Findings.Add(new Finding(Risk.Info, "Nedladdad från: " + line.Substring(8)));
-                            if (line.StartsWith("ReferrerUrl=")) r.Findings.Add(new Finding(Risk.Info, "Länkad från: " + line.Substring(12)));
+                            if (line.StartsWith("HostUrl=")) r.Findings.Add(new Finding(Risk.Info, "Downloaded from: " + line.Substring(8)));
+                            if (line.StartsWith("ReferrerUrl=")) r.Findings.Add(new Finding(Risk.Info, "Referred from: " + line.Substring(12)));
                         }
                     }
                     catch { }
@@ -302,7 +302,7 @@ public static class FileAnalyzer
                 else if (sn is not ("SmartScreen" or "com.dropbox.attrs" or "com.dropbox.attributes" or "AFP_AfpInfo" or "OECustomProperty" or "encryptable" or "ms-properties"))
                 {
                     r.Findings.Add(new Finding(data.StreamSize > 4096 ? Risk.Medium : Risk.Low,
-                        $"Ovanlig dold dataström '{sn}' ({data.StreamSize} byte) – kan gömma data/kod"));
+                        $"Unusual alternate data stream '{sn}' ({data.StreamSize} bytes) – may hide data/code"));
                 }
             } while (Native.FindNextStreamW(h, out data));
         }

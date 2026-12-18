@@ -34,7 +34,7 @@ public static class ProcessScanner
         }
         catch
         {
-            // Reserv om WMI inte fungerar
+            // Fallback if WMI does not work
             foreach (var pr in Process.GetProcesses())
             {
                 var p = new ProcItem { Pid = pr.Id, Name = pr.ProcessName + ".exe" };

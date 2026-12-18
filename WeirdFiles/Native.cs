@@ -3,7 +3,7 @@ using System.Text;
 
 namespace WeirdFiles;
 
-/// <summary>Windows API-anrop som används av programmet.</summary>
+/// <summary>Windows API calls used by the program.</summary>
 internal static class Native
 {
     public const uint PROCESS_DUP_HANDLE = 0x0040;

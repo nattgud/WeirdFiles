@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace WeirdFiles;
 
-/// <summary>Samlar platser där program kan starta automatiskt (Run-nycklar, Autostart-mappar, schemalagda uppgifter, tjänster).</summary>
+/// <summary>Collects places where programs can start automatically (Run keys, Startup folders, scheduled tasks, services).</summary>
 public sealed class AutoStart
 {
     readonly List<(string Where, string Text)> _entries = new();
@@ -46,7 +46,7 @@ public sealed class AutoStart
                             text += "\n" + Encoding.Unicode.GetString(bytes) + "\n" + Encoding.Latin1.GetString(bytes);
                     }
                     catch { }
-                    a.Add("Autostart-mapp: " + file, text);
+                    a.Add("Startup folder: " + file, text);
                 }
             }
             catch { }
@@ -57,7 +57,7 @@ public sealed class AutoStart
         {
             foreach (var file in Directory.EnumerateFiles(tasks, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
             {
-                try { a.Add("Schemalagd uppgift: " + file.Substring(tasks.Length), File.ReadAllText(file)); } catch { }
+                try { a.Add("Scheduled task: " + file.Substring(tasks.Length), File.ReadAllText(file)); } catch { }
             }
         }
         catch { }
@@ -71,10 +71,10 @@ public sealed class AutoStart
                 {
                     using var k = svc.OpenSubKey(name);
                     var img = k?.GetValue("ImagePath")?.ToString();
-                    if (!string.IsNullOrEmpty(img)) a.Add("Tjänst: " + name, img);
+                    if (!string.IsNullOrEmpty(img)) a.Add("Service: " + name, img);
                     using var par = k?.OpenSubKey("Parameters");
                     var dll = par?.GetValue("ServiceDll")?.ToString();
-                    if (!string.IsNullOrEmpty(dll)) a.Add("Tjänst-DLL: " + name, dll);
+                    if (!string.IsNullOrEmpty(dll)) a.Add("Service DLL: " + name, dll);
                 }
                 catch { }
             }

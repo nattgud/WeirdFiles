@@ -1,62 +1,66 @@
 # WeirdFiles
 
-Ett Windows-verktyg för att undersöka misstänkta filer och processer – när Windows Defender inte säger något men något ändå känns fel.
+A Windows tool for investigating suspicious files and processes – for when Windows Defender stays quiet but something still feels off.
 
-## Funktioner
+## Features
 
-**Processer**
-- Listar alla körande processer med riskbedömning, signatur, utgivare, användare, förälder och sökväg
-- Öppna filer per process (skannar systemets filhandtag, som Sysinternals Handle)
-- Laddade DLL:er med signaturkontroll och varning för möjlig DLL-kapning
-- Nätverksanslutningar per process
-- Föräldrakedja och processträd – se vem som startade vad
-- Avsluta process, öppna filplats, HTML-rapport
+**Processes**
+- Lists all running processes with risk rating, signature, publisher, user, parent and path
+- Open files per process (scans system file handles, like Sysinternals Handle)
+- Loaded DLLs with signature checks and warnings for possible DLL hijacking
+- Network connections per process
+- Parent chain and process tree – see what started what
+- Kill process, open file location, HTML report
 
-**Filanalys**
-- Dra och släpp en fil eller mapp (fungerar även när programmet körs som administratör), eller Ctrl+V på en kopierad fil
-- Visar vilka processer som använder filen (Restart Manager + filhandtag + laddade moduler)
-- MD5/SHA1/SHA256, filtyp utifrån innehåll, PE-analys (arkitektur, .NET, sektioner, entropi, packare)
-- Makron i Office-dokument, JavaScript/Launch i PDF, misstänkta genvägar och skript
-- Dolda dataströmmar (ADS) och var filen laddades ner ifrån (Zone.Identifier)
-- Valfri VirusTotal-uppslagning – endast hashen skickas, aldrig filen
+**File analysis**
+- Drag and drop a file or folder (works even when the program runs as administrator), or press Ctrl+V on a file copied in Explorer
+- Shows which processes are using the file (Restart Manager + file handles + loaded modules)
+- MD5/SHA1/SHA256, file type detected from content, PE analysis (architecture, .NET, sections, entropy, packers)
+- Macros in Office documents, JavaScript/Launch in PDFs, suspicious shortcuts and scripts
+- Alternate data streams (ADS) and where the file was downloaded from (Zone.Identifier)
+- Optional VirusTotal lookup – only the hash is sent, never the file
 
-**Nätverk**
-- Alla TCP/UDP-anslutningar med process, riktning (in/ut), domännamn (omvänd DNS)
-- Valfritt land, stad och organisation/ASN via ip-api.com
-- Standardvy: utgående anslutningar till internet
+**Network**
+- All TCP/UDP connections with process, direction (in/out) and domain name (reverse DNS)
+- Optional country, city and organization/ASN via ip-api.com
+- Default view: outgoing connections to the internet
 
-## Kontroller som görs
+## Checks
 
-- Authenticode-signatur – inbäddad, via Windows säkerhetskataloger och Store/MSIX-paket
-- Ogiltig, manipulerad, utgången eller ej betrodd signatur
-- Systemnamn i fel mapp (t.ex. `svchost.exe` utanför System32)
-- Namn som liknar systemfiler (`svch0st.exe`, `scvhost.exe`, kyrilliska tecken)
-- Dubbla filändelser (`faktura.pdf.exe`), dolda Unicode-tecken (RLO), program förklädda som bilder
-- Misstänkta platser: Temp, Public, papperskorgen, AppData, ovanliga Windows-mappar
-- Ovanliga föräldraprocesser (t.ex. Word eller webbläsare som startar PowerShell)
-- Misstänkta kommandorader: kodad PowerShell, nedladdning, Invoke-Expression, certutil/bitsadmin/mshta/regsvr32-trick, avstängning av Defender, radering av skuggkopior
-- Autostart: Run-nycklar, autostartmappar, schemalagda uppgifter, tjänster
-- Omdöpta systemverktyg och filer som påstår sig vara från Microsoft utan Microsoft-signatur
-- Program som körs fast filen raderats från disken
+- Authenticode signature – embedded, via Windows security catalogs, and Store/MSIX packages
+- Invalid, tampered, expired or untrusted signatures
+- System file names in the wrong folder (e.g. `svchost.exe` outside System32)
+- Names resembling system files (`svch0st.exe`, `scvhost.exe`, Cyrillic look-alike characters)
+- Double extensions (`invoice.pdf.exe`), hidden Unicode characters (RLO), programs disguised as images
+- Suspicious locations: Temp, Public, Recycle Bin, AppData, unusual Windows folders
+- Unusual parent processes (e.g. Word or a browser starting PowerShell)
+- Suspicious command lines: encoded PowerShell, downloads, Invoke-Expression, certutil/bitsadmin/mshta/regsvr32 tricks, disabling Defender, deleting shadow copies
+- Autostart: Run keys, Startup folders, scheduled tasks, services
+- Renamed system tools and files claiming to be from Microsoft without a Microsoft signature
+- Programs still running after their file was deleted from disk
 
-Varje fynd ger poäng (HÖG 40, MEDEL 15, LÅG 5, INFO 0) och summan avgör färgen. Ett fynd betyder inte automatiskt att något är skadligt, och inga fynd är ingen garanti – kombinera signatur, plats, föräldraprocess och VirusTotal.
+Each finding adds points (HIGH 40, MEDIUM 15, LOW 5, INFO 0) and the sum decides the color. A finding does not automatically mean something is malicious, and no findings is no guarantee – combine signature, location, parent process and VirusTotal.
 
-## Krav
+## Requirements
 
 - Windows 10/11 x64
 - [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Administratörsrättigheter (programmet begär det vid start) för full insyn i alla processer
+- Administrator rights (requested at startup) for full visibility into all processes
 
-## Ladda ner
+## Download
 
-Färdig `WeirdFiles.exe` finns under [Releases](../../releases).
+A prebuilt `WeirdFiles.exe` is available under [Releases](../../releases).
 
-## Bygga själv
+## Build
 
 ```powershell
 dotnet publish WeirdFiles -c Release -p:PublishSingleFile=true -o dist
 ```
 
-## Inställningar
+## Settings
 
-VirusTotal API-nyckel och val för geolokalisering sparas i `%APPDATA%\WeirdFiles\settings.json`.
+The VirusTotal API key and the geolocation option are stored in `%APPDATA%\WeirdFiles\settings.json`.
+
+## License
+
+[MIT](LICENSE)

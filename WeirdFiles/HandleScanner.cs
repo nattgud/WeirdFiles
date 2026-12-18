@@ -21,7 +21,7 @@ public sealed class UserRow
     public string Detail { get; set; }
 }
 
-/// <summary>Hittar öppna filhandtag i alla processer (som Sysinternals Handle).</summary>
+/// <summary>Finds open file handles in all processes (like Sysinternals Handle).</summary>
 public static class HandleScanner
 {
     const int SystemExtendedHandleInformation = 64;
@@ -29,7 +29,7 @@ public static class HandleScanner
 
     struct Entry { public int Pid; public long Handle; public ushort Type; }
 
-    /// <summary>Kör frågor mot handtag i en egen tråd, eftersom vissa (t.ex. pipes) kan låsa sig.</summary>
+    /// <summary>Queries handles on a dedicated thread, since some (e.g. pipes) can hang.</summary>
     sealed class Worker
     {
         readonly AutoResetEvent _go = new(false), _done = new(false);
@@ -110,7 +110,7 @@ public static class HandleScanner
         }
     }
 
-    /// <summary>Tar reda på vilket objekttyp-index som betyder "File" genom att öppna en egen fil.</summary>
+    /// <summary>Finds the object type index that means "File" by opening a file of our own.</summary>
     static List<Entry> QueryWithFileType(out ushort fileType)
     {
         using var fs = Hashes.OpenShared(Environment.ProcessPath!);
@@ -118,11 +118,11 @@ public static class HandleScanner
         var list = Query();
         int me = Environment.ProcessId;
         fileType = list.FirstOrDefault(e => e.Pid == me && e.Handle == own).Type;
-        if (fileType == 0) throw new InvalidOperationException("Kunde inte avgöra objekttypen för filer.");
+        if (fileType == 0) throw new InvalidOperationException("Could not determine the object type for files.");
         return list;
     }
 
-    /// <summary>Listar öppna filer, för en process eller alla.</summary>
+    /// <summary>Lists open files, for one process or all.</summary>
     public static List<OpenFileRow> Scan(int? pidFilter, Func<string, bool> pathFilter = null)
     {
         var entries = QueryWithFileType(out ushort ft);
@@ -154,7 +154,7 @@ public static class HandleScanner
                 }
                 else
                 {
-                    worker = new Worker(); // den gamla tråden hänger på ett pipe-handtag – överge den
+                    worker = new Worker(); // the old thread is stuck on a pipe handle – abandon it
                 }
             }
         }
@@ -175,7 +175,7 @@ public static class HandleScanner
         return d;
     }
 
-    /// <summary>Vilka processer använder en fil (eller mapp)?</summary>
+    /// <summary>Which processes use a file (or folder)?</summary>
     public static List<UserRow> FindUsers(string target)
     {
         bool isDir = Directory.Exists(target);
@@ -193,13 +193,13 @@ public static class HandleScanner
 
         if (!isDir)
             foreach (var (pid, name) in RestartManager.GetUsers(full))
-                Add(pid, name, "Låser filen (Restart Manager)", full);
+                Add(pid, name, "Locks the file (Restart Manager)", full);
 
         try
         {
-            foreach (var f in Scan(null, match)) Add(f.Pid, f.ProcName, "Öppet filhandtag", f.Path);
+            foreach (var f in Scan(null, match)) Add(f.Pid, f.ProcName, "Open file handle", f.Path);
         }
-        catch (Exception ex) { Add(0, "(fel)", "Handtagsskanning misslyckades", ex.Message); }
+        catch (Exception ex) { Add(0, "(error)", "Handle scan failed", ex.Message); }
 
         foreach (var pr in Process.GetProcesses())
         {
@@ -210,19 +210,19 @@ public static class HandleScanner
                 foreach (ProcessModule m in pr.Modules)
                 {
                     if (m.FileName != null && match(m.FileName))
-                        Add(pr.Id, pr.ProcessName, first ? "Körs som program" : "Laddad som modul (DLL)", m.FileName);
+                        Add(pr.Id, pr.ProcessName, first ? "Running as program" : "Loaded as module (DLL)", m.FileName);
                     first = false;
                     m.Dispose();
                 }
             }
-            catch { /* skyddad process */ }
+            catch { /* protected process */ }
             finally { pr.Dispose(); }
         }
         return rows.Values.OrderBy(r => r.Pid).ToList();
     }
 }
 
-/// <summary>Windows Restart Manager – frågar vilka processer som låser en fil.</summary>
+/// <summary>Windows Restart Manager – asks which processes lock a file.</summary>
 internal static class RestartManager
 {
     [StructLayout(LayoutKind.Sequential)]

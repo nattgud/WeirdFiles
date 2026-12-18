@@ -13,7 +13,7 @@ public sealed class NetConn
     public int Pid { get; set; }
     public string ProcName { get; set; }
     public string RiskText { get; set; } = "";
-    /// <summary>"Ut" = datorn startade anslutningen, "In" = någon anslöt till datorn, "Lyssnar" = väntar på anslutningar.</summary>
+    /// <summary>"Out" = this computer started the connection, "In" = someone connected to this computer, "Listening" = waiting for connections.</summary>
     public string Direction { get; set; } = "";
     public int LocalPort => int.TryParse(Local?[(Local.LastIndexOf(':') + 1)..], out int p) ? p : 0;
     public bool IsExternal => !string.IsNullOrEmpty(Remote) && !IpInfo.IsPrivate(RemoteIp);
@@ -22,7 +22,7 @@ public sealed class NetConn
     public string Org => Remote == "" ? "" : IpInfo.OrgText(RemoteIp);
 }
 
-/// <summary>Listar TCP/UDP-anslutningar med ägande process (som netstat -ano).</summary>
+/// <summary>Lists TCP/UDP connections with owning process (like netstat -ano).</summary>
 public static class NetScanner
 {
     static readonly string[] States =
@@ -48,8 +48,8 @@ public static class NetScanner
     }
 
     /// <summary>
-    /// TCP säger inte direkt vem som startade en anslutning. Om processen lyssnar på samma lokala port
-    /// är anslutningen inkommande; annars har datorn själv anslutit ut (lokal port = tillfällig port).
+    /// TCP does not record who started a connection. If the process listens on the same local port
+    /// the connection is incoming; otherwise this computer connected out (local port = ephemeral port).
     /// </summary>
     static void SetDirections(List<NetConn> list)
     {
@@ -58,10 +58,10 @@ public static class NetScanner
         foreach (var c in list)
         {
             if (!c.Proto.StartsWith("TCP")) { c.Direction = ""; continue; }
-            if (c.State == "LISTEN") c.Direction = "Lyssnar";
-            else if (c.State == "SYN_SENT") c.Direction = "Ut";
+            if (c.State == "LISTEN") c.Direction = "Listening";
+            else if (c.State == "SYN_SENT") c.Direction = "Out";
             else if (c.State == "SYN_RCVD") c.Direction = "In";
-            else c.Direction = listening.Contains((c.Pid, c.LocalPort, c.Proto.EndsWith("6"))) ? "In" : "Ut";
+            else c.Direction = listening.Contains((c.Pid, c.LocalPort, c.Proto.EndsWith("6"))) ? "In" : "Out";
         }
     }
 

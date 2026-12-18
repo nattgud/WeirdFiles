@@ -20,13 +20,13 @@
         </Style>
         <Style x:Key="RiskRow" TargetType="DataGridRow">
             <Style.Triggers>
-                <DataTrigger Binding="{Binding RiskText}" Value="Hög">
+                <DataTrigger Binding="{Binding RiskText}" Value="High">
                     <Setter Property="Background" Value="#FFF4B4B4"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding RiskText}" Value="Medel">
+                <DataTrigger Binding="{Binding RiskText}" Value="Medium">
                     <Setter Property="Background" Value="#FFFFD9A8"/>
                 </DataTrigger>
-                <DataTrigger Binding="{Binding RiskText}" Value="Låg">
+                <DataTrigger Binding="{Binding RiskText}" Value="Low">
                     <Setter Property="Background" Value="#FFFFF6C2"/>
                 </DataTrigger>
             </Style.Triggers>

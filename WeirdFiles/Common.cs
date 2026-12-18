@@ -14,7 +14,7 @@ public sealed class Finding
     public override string ToString() => $"[{LevelName(Level)}] {Text}";
     public static string LevelName(Risk r) => r switch
     {
-        Risk.High => "HÖG", Risk.Medium => "MEDEL", Risk.Low => "LÅG", _ => "INFO"
+        Risk.High => "HIGH", Risk.Medium => "MEDIUM", Risk.Low => "LOW", _ => "INFO"
     };
 }
 
@@ -25,13 +25,13 @@ public static class Scoring
         Risk.High => 40, Risk.Medium => 15, Risk.Low => 5, _ => 0
     });
 
-    public static string Level(int score) => score >= 40 ? "Hög" : score >= 15 ? "Medel" : score >= 5 ? "Låg" : "OK";
+    public static string Level(int score) => score >= 40 ? "High" : score >= 15 ? "Medium" : score >= 5 ? "Low" : "OK";
 
     public static string Flags(IEnumerable<Finding> f) => string.Join("; ",
         f.Where(x => x.Level > Risk.Info).OrderByDescending(x => x.Level).Select(x => x.Text));
 }
 
-/// <summary>En process i listan.</summary>
+/// <summary>A process in the list.</summary>
 public sealed class ProcItem : INotifyPropertyChanged
 {
     public int Pid { get; set; }
@@ -52,13 +52,13 @@ public sealed class ProcItem : INotifyPropertyChanged
     public string RiskText => Scoring.Level(Score);
     public string FlagsText => Scoring.Flags(Findings);
     public string StartedText => Started?.ToString("yyyy-MM-dd HH:mm:ss") ?? "";
-    public string ParentDisplay => ParentAlive ? $"{ParentName} ({ParentPid})" : $"(avslutad, {ParentPid})";
+    public string ParentDisplay => ParentAlive ? $"{ParentName} ({ParentPid})" : $"(exited, {ParentPid})";
 
     public event PropertyChangedEventHandler PropertyChanged;
     public void Refresh() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
 }
 
-/// <summary>En laddad modul (DLL) i en process.</summary>
+/// <summary>A loaded module (DLL) in a process.</summary>
 public sealed class ModRow
 {
     public string Name { get; set; }
@@ -96,12 +96,12 @@ public static class Text
             {
                 d[i, j] = Math.Min(Math.Min(d[i - 1, j] + 1, d[i, j - 1] + 1), d[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
                 if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1])
-                    d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + 1); // omkastade bokstäver (scvhost)
+                    d[i, j] = Math.Min(d[i, j], d[i - 2, j - 2] + 1); // transposed letters (scvhost)
             }
         return d[a.Length, b.Length];
     }
 
-    /// <summary>Normaliserar tecken som ofta används för att imitera andra (0→o, 1→l, rn→m …).</summary>
+    /// <summary>Normalizes characters often used to imitate others (0→o, 1→l, rn→m …).</summary>
     public static string Homoglyph(string s) => s.ToLowerInvariant()
         .Replace("rn", "m").Replace("vv", "w").Replace('0', 'o').Replace('1', 'l').Replace('i', 'l')
         .Replace('5', 's').Replace('3', 'e').Replace('@', 'a');

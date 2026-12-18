@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace WeirdFiles;
 
-/// <summary>Regler som letar efter vanliga tecken på skadlig kod.</summary>
+/// <summary>Rules that look for common signs of malware.</summary>
 public static class Heuristics
 {
     public static readonly string WinDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -17,7 +17,7 @@ public static class Heuristics
     static SysProc S(string dirs, string parents = "") =>
         new(dirs.Split('|'), parents.Length == 0 ? Array.Empty<string>() : parents.Split('|'));
 
-    /// <summary>Windows-program: var de ska ligga och (om känt) vilken förälder de ska ha.</summary>
+    /// <summary>Windows programs: where they should live and (if known) which parent they should have.</summary>
     public static readonly Dictionary<string, SysProc> KnownSys = new(StringComparer.OrdinalIgnoreCase)
     {
         ["smss.exe"] = S("System32", "System|smss.exe"),
@@ -99,31 +99,31 @@ public static class Heuristics
         path.StartsWith(WinDir + "\\", OIC) && !path.Contains(@"\Temp\", OIC);
 
     // ------------------------------------------------------------------
-    // Text-/kommandoradsmönster
+    // Text / command line patterns
     // ------------------------------------------------------------------
     static Regex R(string p) => new(p, RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     static readonly (Regex re, Risk lvl, string text)[] Patterns =
     {
-        (R(@"\s[-/](e|en|enc|enco|encod|encode|encoded|encodedc\w*)\s+[A-Za-z0-9+/=]{16,}"), Risk.High, "Kodat (base64) PowerShell-kommando"),
-        (R(@"frombase64string"), Risk.Medium, "Avkodar base64-data"),
-        (R(@"downloadstring|downloadfile|downloaddata|net\.webclient|invoke-webrequest|\biwr\s|start-bitstransfer|invoke-restmethod"), Risk.High, "Laddar ner data från internet"),
-        (R(@"\biex\b|invoke-expression"), Risk.High, "Kör dynamiskt skapad kod (Invoke-Expression)"),
-        (R(@"[-/]w(indowstyle)?\s+h(idden)?\b"), Risk.Medium, "Döljer fönstret (-WindowStyle Hidden)"),
-        (R(@"[-/](ep|exec|executionpolicy)\s+bypass"), Risk.Medium, "Kringgår körningspolicyn (ExecutionPolicy Bypass)"),
-        (R(@"certutil.*[-/](urlcache|decode)"), Risk.High, "certutil används för nedladdning/avkodning"),
-        (R(@"bitsadmin.*/transfer"), Risk.High, "bitsadmin används för nedladdning"),
-        (R(@"mshta(\.exe)?""?\s+[""']?(https?|javascript|vbscript):"), Risk.High, "mshta kör skript från internet"),
-        (R(@"regsvr32.*/i:\s*https?|scrobj\.dll"), Risk.High, "regsvr32-trick (Squiblydoo)"),
-        (R(@"rundll32.*(javascript:|https?://)"), Risk.High, "rundll32 kör skript/URL"),
-        (R(@"vssadmin.*delete\s+shadows|shadowcopy.*delete|wbadmin.*delete|recoveryenabled\s+no"), Risk.High, "Raderar säkerhetskopior/återställning (typiskt för ransomware)"),
-        (R(@"add-mppreference.*-exclusion|set-mppreference.*-disable|disableantispyware|disablerealtimemonitoring"), Risk.High, "Ändrar eller stänger av Windows Defender"),
-        (R(@"schtasks.*/create"), Risk.Medium, "Skapar schemalagd uppgift"),
-        (R(@"reg(\.exe)?\s+add.*\\currentversion\\run"), Risk.Medium, "Lägger till autostart i registret"),
-        (R(@"net1?(\.exe)?\s+(user\s+\S+\s+\S+\s+/add|localgroup\s+administrat)"), Risk.Medium, "Skapar användare / ändrar administratörer"),
-        (R(@"https?://\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"), Risk.Medium, "Kontaktar en rå IP-adress via URL"),
-        (R(@"[A-Za-z0-9+/]{200,}={0,2}"), Risk.Low, "Lång base64-liknande sträng"),
-        (R(@"\bnc(at)?(\.exe)?\s+.*-e\s|reverse.?shell|mimikatz|sekurlsa|lazagne"), Risk.High, "Känt hackverktyg / reverse shell"),
+        (R(@"\s[-/](e|en|enc|enco|encod|encode|encoded|encodedc\w*)\s+[A-Za-z0-9+/=]{16,}"), Risk.High, "Encoded (base64) PowerShell command"),
+        (R(@"frombase64string"), Risk.Medium, "Decodes base64 data"),
+        (R(@"downloadstring|downloadfile|downloaddata|net\.webclient|invoke-webrequest|\biwr\s|start-bitstransfer|invoke-restmethod"), Risk.High, "Downloads data from the internet"),
+        (R(@"\biex\b|invoke-expression"), Risk.High, "Runs dynamically generated code (Invoke-Expression)"),
+        (R(@"[-/]w(indowstyle)?\s+h(idden)?\b"), Risk.Medium, "Hides the window (-WindowStyle Hidden)"),
+        (R(@"[-/](ep|exec|executionpolicy)\s+bypass"), Risk.Medium, "Bypasses the execution policy (ExecutionPolicy Bypass)"),
+        (R(@"certutil.*[-/](urlcache|decode)"), Risk.High, "certutil used for download/decoding"),
+        (R(@"bitsadmin.*/transfer"), Risk.High, "bitsadmin used for download"),
+        (R(@"mshta(\.exe)?""?\s+[""']?(https?|javascript|vbscript):"), Risk.High, "mshta runs a script from the internet"),
+        (R(@"regsvr32.*/i:\s*https?|scrobj\.dll"), Risk.High, "regsvr32 trick (Squiblydoo)"),
+        (R(@"rundll32.*(javascript:|https?://)"), Risk.High, "rundll32 runs a script/URL"),
+        (R(@"vssadmin.*delete\s+shadows|shadowcopy.*delete|wbadmin.*delete|recoveryenabled\s+no"), Risk.High, "Deletes backups/recovery (typical of ransomware)"),
+        (R(@"add-mppreference.*-exclusion|set-mppreference.*-disable|disableantispyware|disablerealtimemonitoring"), Risk.High, "Modifies or disables Windows Defender"),
+        (R(@"schtasks.*/create"), Risk.Medium, "Creates a scheduled task"),
+        (R(@"reg(\.exe)?\s+add.*\\currentversion\\run"), Risk.Medium, "Adds autostart entry in the registry"),
+        (R(@"net1?(\.exe)?\s+(user\s+\S+\s+\S+\s+/add|localgroup\s+administrat)"), Risk.Medium, "Creates users / changes administrators"),
+        (R(@"https?://\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}"), Risk.Medium, "Contacts a raw IP address via URL"),
+        (R(@"[A-Za-z0-9+/]{200,}={0,2}"), Risk.Low, "Long base64-like string"),
+        (R(@"\bnc(at)?(\.exe)?\s+.*-e\s|reverse.?shell|mimikatz|sekurlsa|lazagne"), Risk.High, "Known hacking tool / reverse shell"),
     };
 
     public static void ScanText(string text, string prefix, List<Finding> f)
@@ -140,35 +140,35 @@ public static class Heuristics
     }
 
     // ------------------------------------------------------------------
-    // Namn och plats
+    // Name and location
     // ------------------------------------------------------------------
     public static void NameChecks(string file, List<Finding> f)
     {
         if (string.IsNullOrEmpty(file)) return;
         if (file.Any(c => c is '\u202E' or '\u202D' or '\u202A' or '\u202B' or '\u200B' or '\u200E' or '\u200F' or '\u2066' or '\u2067' or '\u2068'))
-            f.Add(new Finding(Risk.High, "Filnamnet innehåller dolda/omvända Unicode-tecken (RLO-trick för att dölja filändelsen)"));
+            f.Add(new Finding(Risk.High, "File name contains hidden/reversed Unicode characters (RLO trick to hide the extension)"));
         else if (file.Any(c => c >= 0x0370 && c <= 0x04FF))
-            f.Add(new Finding(Risk.High, "Filnamnet innehåller grekiska/kyrilliska bokstäver som ser ut som latinska"));
+            f.Add(new Finding(Risk.High, "File name contains Greek/Cyrillic letters that look like Latin ones"));
 
         string ext = Path.GetExtension(file).ToLowerInvariant();
         string inner = Path.GetExtension(Path.GetFileNameWithoutExtension(file)).ToLowerInvariant();
         if (ExecExt.Contains(ext) && DocExt.Contains(inner))
-            f.Add(new Finding(Risk.High, $"Dubbel filändelse ({inner}{ext}) – klassiskt trick för att få ett program att se ut som ett dokument"));
+            f.Add(new Finding(Risk.High, $"Double extension ({inner}{ext}) – classic trick to make a program look like a document"));
         if (Regex.IsMatch(file, @"\s{4,}\.\w+$"))
-            f.Add(new Finding(Risk.High, "Många mellanslag före filändelsen (döljer den riktiga ändelsen)"));
+            f.Add(new Finding(Risk.High, "Many spaces before the extension (hides the real extension)"));
 
         if (ext is not (".exe" or ".scr" or ".com" or ".pif")) return;
         if (KnownSys.ContainsKey(file)) return;
         string bn = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
         if (ExtraTargets.Contains(bn)) return;
-        if (File.Exists(Path.Combine(Sys32, file))) return; // riktigt Windows-namn
+        if (File.Exists(Path.Combine(Sys32, file))) return; // real Windows file name
         foreach (var t in LookalikeTargets)
         {
             if (bn == t) continue;
             bool near = bn.Length >= 5 && t.Length >= 5 && Text.Levenshtein(bn, t) == 1;
             if (near || Text.Homoglyph(bn) == Text.Homoglyph(t))
             {
-                f.Add(new Finding(Risk.High, $"Namnet '{file}' liknar '{t}.exe' – vanligt sätt att gömma skadlig kod"));
+                f.Add(new Finding(Risk.High, $"The name '{file}' resembles '{t}.exe' – a common way to hide malware"));
                 break;
             }
         }
@@ -178,23 +178,23 @@ public static class Heuristics
     {
         string l = path.ToLowerInvariant();
         string w = WinDir.ToLowerInvariant();
-        if (l.Contains(@"\$recycle.bin\")) return (Risk.Medium, "i papperskorgen");
-        if (l.Contains(@"\temp\") || l.Contains(@"\tmp\")) return (Risk.Medium, "i en Temp-mapp");
-        if (l.Contains(@"\users\public\")) return (Risk.Medium, @"i C:\Users\Public");
+        if (l.Contains(@"\$recycle.bin\")) return (Risk.Medium, "in the Recycle Bin");
+        if (l.Contains(@"\temp\") || l.Contains(@"\tmp\")) return (Risk.Medium, "in a Temp folder");
+        if (l.Contains(@"\users\public\")) return (Risk.Medium, @"in C:\Users\Public");
         if (l.StartsWith(@"c:\perflogs\") || new[] { @"\tasks\", @"\debug\", @"\fonts\", @"\help\", @"\tracing\", @"\addins\", @"\media\" }.Any(d => l.StartsWith(w + d)))
-            return (Risk.Medium, "i en ovanlig Windows-mapp");
-        if (l.Contains(@"\downloads\")) return (Risk.Low, "i Hämtade filer");
-        if (l.Contains(@"\appdata\roaming\")) return (Risk.Low, @"i AppData\Roaming");
+            return (Risk.Medium, "in an unusual Windows folder");
+        if (l.Contains(@"\downloads\")) return (Risk.Low, "in Downloads");
+        if (l.Contains(@"\appdata\roaming\")) return (Risk.Low, @"in AppData\Roaming");
         string pd = ProgramData.ToLowerInvariant() + "\\";
-        if (l.StartsWith(pd) && l.Substring(pd.Length).Count(c => c == '\\') <= 1) return (Risk.Low, "direkt i ProgramData");
-        if (l.Contains(@"\appdata\local\")) return (Risk.Info, @"i AppData\Local");
+        if (l.StartsWith(pd) && l.Substring(pd.Length).Count(c => c == '\\') <= 1) return (Risk.Low, "directly in ProgramData");
+        if (l.Contains(@"\appdata\local\")) return (Risk.Info, @"in AppData\Local");
         return null;
     }
 
     static Risk Bump(Risk r) => r == Risk.High ? Risk.High : r + 1;
 
     // ------------------------------------------------------------------
-    // Gemensamma kontroller för en fil på disk
+    // Common checks for a file on disk
     // ------------------------------------------------------------------
     public static void PathChecks(string path, SignatureInfo sig, List<Finding> f, AutoStart auto, bool isProcess)
     {
@@ -205,7 +205,7 @@ public static class Heuristics
         if (KnownSys.TryGetValue(file, out var sp))
         {
             bool ok = sp.Dirs.Any(d => dir.Equals(d == "." ? WinDir : Path.Combine(WinDir, d), OIC));
-            if (!ok) f.Add(new Finding(Risk.High, $"Heter som Windows-filen {file} men ligger i fel mapp ({dir})"));
+            if (!ok) f.Add(new Finding(Risk.High, $"Has the name of the Windows file {file} but is in the wrong folder ({dir})"));
         }
 
         bool unsigned = sig != null && sig.State != SigState.Valid && sig.State != SigState.NotApplicable;
@@ -213,7 +213,7 @@ public static class Heuristics
         {
             var lvl = unsigned ? Bump(loc.lvl) : loc.lvl;
             if (lvl > Risk.Info || !unsigned)
-                f.Add(new Finding(lvl, $"Ligger {loc.desc}" + (unsigned ? " och är inte giltigt signerad" : "")));
+                f.Add(new Finding(lvl, $"Located {loc.desc}" + (unsigned ? " and not validly signed" : "")));
         }
 
         if (sig != null)
@@ -221,31 +221,31 @@ public static class Heuristics
             switch (sig.State)
             {
                 case SigState.Valid:
-                    f.Add(new Finding(Risk.Info, $"Giltig signatur: {sig.Signer}" + (sig.Catalog ? " (via Windows-katalog)" : "")));
+                    f.Add(new Finding(Risk.Info, $"Valid signature: {sig.Signer}" + (sig.Catalog ? " (via Windows catalog)" : "")));
                     break;
                 case SigState.Unsigned:
                     f.Add(IsWindowsPath(path)
-                        ? new Finding(Risk.Medium, "Osignerad fil i Windows-mappen (systemfiler är normalt signerade)")
-                        : new Finding(Risk.Low, "Saknar digital signatur"));
+                        ? new Finding(Risk.Medium, "Unsigned file in the Windows folder (system files are normally signed)")
+                        : new Finding(Risk.Low, "No digital signature"));
                     break;
                 case SigState.Invalid:
-                    f.Add(new Finding(Risk.High, $"Signaturen är OGILTIG: {sig.Message}"));
+                    f.Add(new Finding(Risk.High, $"The signature is INVALID: {sig.Message}"));
                     break;
                 case SigState.Untrusted:
-                    f.Add(new Finding(Risk.High, $"Signaturen är inte betrodd: {sig.Message}"));
+                    f.Add(new Finding(Risk.High, $"The signature is not trusted: {sig.Message}"));
                     break;
                 case SigState.Expired:
-                    f.Add(new Finding(Risk.Medium, $"Signaturen har gått ut: {sig.Message}"));
+                    f.Add(new Finding(Risk.Medium, $"The signature has expired: {sig.Message}"));
                     break;
                 case SigState.Error:
-                    f.Add(new Finding(Risk.Info, $"Signaturen kunde inte kontrolleras: {sig.Message}"));
+                    f.Add(new Finding(Risk.Info, $"The signature could not be checked: {sig.Message}"));
                     break;
             }
         }
 
         bool exists = File.Exists(path);
         if (isProcess && !exists)
-            f.Add(new Finding(Risk.High, "Programfilen finns inte längre på disken (raderad efter start)"));
+            f.Add(new Finding(Risk.High, "The program file no longer exists on disk (deleted after start)"));
 
         if (exists)
         {
@@ -253,7 +253,7 @@ public static class Heuristics
             {
                 var a = File.GetAttributes(path);
                 if ((a & FileAttributes.Hidden) != 0 && !IsWindowsPath(path))
-                    f.Add(new Finding(Risk.Medium, "Filen är dold (Hidden-attribut)"));
+                    f.Add(new Finding(Risk.Medium, "The file is hidden (Hidden attribute)"));
             }
             catch { }
 
@@ -261,7 +261,7 @@ public static class Heuristics
                 VersionChecks(path, file, sig, f);
 
             if (file.EndsWith(".scr", OIC) && !IsWindowsPath(path))
-                f.Add(new Finding(Risk.Medium, "Skärmsläckare (.scr) är program – används ofta för att sprida skadlig kod"));
+                f.Add(new Finding(Risk.Medium, "Screensavers (.scr) are programs – often used to spread malware"));
         }
 
         if (auto != null)
@@ -269,7 +269,7 @@ public static class Heuristics
             var where = auto.Find(path);
             foreach (var w in where.Take(5)) f.Add(new Finding(Risk.Info, "Autostart: " + w));
             if (where.Count > 0 && unsigned && !IsWindowsPath(path))
-                f.Add(new Finding(Risk.Medium, "Startar automatiskt (persistens) och saknar giltig signatur"));
+                f.Add(new Finding(Risk.Medium, "Starts automatically (persistence) and has no valid signature"));
         }
     }
 
@@ -281,9 +281,9 @@ public static class Heuristics
         if ((vi.CompanyName ?? "").Contains("Microsoft", OIC) && sig != null)
         {
             if (sig.State == SigState.Valid && !sig.MicrosoftRoot && !sig.Signer.Contains("Microsoft", OIC))
-                f.Add(new Finding(Risk.High, $"Påstår sig vara från Microsoft men är signerad av '{sig.Signer}'"));
+                f.Add(new Finding(Risk.High, $"Claims to be from Microsoft but is signed by '{sig.Signer}'"));
             else if (sig.State == SigState.Unsigned)
-                f.Add(new Finding(Risk.High, "Påstår sig vara från Microsoft men saknar signatur"));
+                f.Add(new Finding(Risk.High, "Claims to be from Microsoft but is unsigned"));
         }
 
         string orig = vi.OriginalFilename?.Trim();
@@ -295,15 +295,15 @@ public static class Heuristics
             if (!ob.Equals(ab, OIC))
             {
                 if (KnownSys.ContainsKey(orig) || Lolbins.Contains(ob))
-                    f.Add(new Finding(Risk.High, $"Omdöpt systemverktyg – filen heter egentligen {orig}"));
+                    f.Add(new Finding(Risk.High, $"Renamed system tool – the file is actually {orig}"));
                 else
-                    f.Add(new Finding(sig?.State == SigState.Valid ? Risk.Info : Risk.Low, $"Filen har bytt namn (ursprungligt namn: {orig})"));
+                    f.Add(new Finding(sig?.State == SigState.Valid ? Risk.Info : Risk.Low, $"The file has been renamed (original name: {orig})"));
             }
         }
     }
 
     // ------------------------------------------------------------------
-    // Processer
+    // Processes
     // ------------------------------------------------------------------
     public static List<Finding> EvaluateProcess(ProcItem p, Dictionary<int, ProcItem> map, AutoStart auto, Dictionary<string, int> nameCounts)
     {
@@ -316,7 +316,7 @@ public static class Heuristics
         else if (p.Pid > 4 && !Pathless.Contains(p.Name))
         {
             NameChecks(p.Name, f);
-            f.Add(new Finding(Risk.Info, "Sökvägen kunde inte läsas (skyddad process)"));
+            f.Add(new Finding(Risk.Info, "Path could not be read (protected process)"));
         }
 
         ProcItem parent = p.ParentAlive && map.TryGetValue(p.ParentPid, out var pp) ? pp : null;
@@ -326,39 +326,39 @@ public static class Heuristics
             if (parent == null)
             {
                 if (lname is "services.exe" or "lsass.exe" or "svchost.exe" or "spoolsv.exe")
-                    f.Add(new Finding(Risk.Medium, $"Föräldraprocessen saknas (väntat: {string.Join(" / ", sp.Parents)})"));
+                    f.Add(new Finding(Risk.Medium, $"Parent process missing (expected: {string.Join(" / ", sp.Parents)})"));
             }
             else if (!sp.Parents.Any(x => x.Equals(parent.Name, OIC)))
-                f.Add(new Finding(Risk.High, $"Ovanlig föräldraprocess {parent.Name} (väntat: {string.Join(" / ", sp.Parents)})"));
+                f.Add(new Finding(Risk.High, $"Unusual parent process {parent.Name} (expected: {string.Join(" / ", sp.Parents)})"));
         }
 
         if (parent != null)
         {
             string pbn = Path.GetFileNameWithoutExtension(parent.Name ?? "");
             if (OfficeApps.Contains(pbn) && Lolbins.Contains(bn))
-                f.Add(new Finding(Risk.High, $"{parent.Name} (Office/PDF) startade {p.Name} – typiskt för skadliga dokument"));
+                f.Add(new Finding(Risk.High, $"{parent.Name} (Office/PDF) started {p.Name} – typical of malicious documents"));
             else if (Browsers.Contains(pbn) && Lolbins.Contains(bn))
-                f.Add(new Finding(Risk.Medium, $"Webbläsaren {parent.Name} startade {p.Name}"));
+                f.Add(new Finding(Risk.Medium, $"The browser {parent.Name} started {p.Name}"));
 
             if (Lolbins.Contains(bn) && !string.IsNullOrEmpty(parent.Path) && Location(parent.Path) is { } ploc && ploc.lvl >= Risk.Low)
-                f.Add(new Finding(Risk.Medium, $"Startad av {parent.Name} som ligger {ploc.desc}"));
+                f.Add(new Finding(Risk.Medium, $"Started by {parent.Name} which is located {ploc.desc}"));
         }
 
         if (ScriptHosts.Contains(bn))
-            f.Add(new Finding(Risk.Medium, $"Skriptmotorn {p.Name} körs – används ofta av skadlig kod"));
+            f.Add(new Finding(Risk.Medium, $"Script host {p.Name} is running – often used by malware"));
 
         if (Singletons.Contains(lname) && nameCounts.TryGetValue(p.Name, out int c) && c > 1)
-            f.Add(new Finding(Risk.High, $"Det finns {c} processer som heter {p.Name} – det ska bara finnas en"));
+            f.Add(new Finding(Risk.High, $"There are {c} processes named {p.Name} – there should only be one"));
 
         if (lname == "svchost.exe" && !string.IsNullOrEmpty(p.CommandLine) && !p.CommandLine.Contains(" -k ", OIC))
-            f.Add(new Finding(Risk.High, "svchost.exe körs utan '-k'-parameter (äkta svchost har alltid en tjänstegrupp)"));
+            f.Add(new Finding(Risk.High, "svchost.exe running without '-k' parameter (genuine svchost always has a service group)"));
 
-        ScanText(p.CommandLine, "Kommandorad: ", f);
+        ScanText(p.CommandLine, "Command line: ", f);
         return f;
     }
 
     // ------------------------------------------------------------------
-    // DLL:er
+    // DLLs
     // ------------------------------------------------------------------
     public static List<Finding> EvaluateModule(string path, SignatureInfo sig)
     {
@@ -369,27 +369,27 @@ public static class Heuristics
         bool inSys = dir.Equals(Sys32, OIC) || dir.Equals(SysWow, OIC) || dir.StartsWith(Path.Combine(WinDir, "WinSxS"), OIC);
 
         if (!inSys && unsigned && File.Exists(Path.Combine(Sys32, file)))
-            f.Add(new Finding(Risk.High, $"Osignerad DLL med samma namn som systemfilen {file} – möjlig DLL-kapning"));
+            f.Add(new Finding(Risk.High, $"Unsigned DLL with the same name as the system file {file} – possible DLL hijacking"));
 
         if (Location(path) is { } loc)
         {
             var lvl = unsigned ? Bump(loc.lvl) : loc.lvl;
-            if (lvl > Risk.Info) f.Add(new Finding(lvl, $"Laddad från {loc.desc}" + (unsigned ? " och osignerad" : "")));
+            if (lvl > Risk.Info) f.Add(new Finding(lvl, $"Loaded from {loc.desc}" + (unsigned ? " and unsigned" : "")));
         }
 
         if (sig != null)
         {
             if (sig.State is SigState.Invalid or SigState.Untrusted)
-                f.Add(new Finding(Risk.High, $"Ogiltig/ej betrodd signatur: {sig.Message}"));
+                f.Add(new Finding(Risk.High, $"Invalid/untrusted signature: {sig.Message}"));
             else if (sig.State == SigState.Unsigned)
-                f.Add(new Finding(IsWindowsPath(path) ? Risk.Medium : Risk.Low, "Osignerad"));
+                f.Add(new Finding(IsWindowsPath(path) ? Risk.Medium : Risk.Low, "Unsigned"));
         }
 
         string ext = Path.GetExtension(file).ToLowerInvariant();
         if (ext is not (".dll" or ".exe" or ".drv" or ".ocx" or ".cpl" or ".mui" or ".ax" or ".acm" or ".node" or ".pyd" or ".tsp" or ".ime" or ".winmd" or ".sys"))
-            f.Add(new Finding(Risk.Medium, $"Modul med ovanlig filändelse ({ext})"));
+            f.Add(new Finding(Risk.Medium, $"Module with unusual extension ({ext})"));
         if (!File.Exists(path))
-            f.Add(new Finding(Risk.High, "Modulfilen finns inte på disken"));
+            f.Add(new Finding(Risk.High, "Module file does not exist on disk"));
         return f;
     }
 }

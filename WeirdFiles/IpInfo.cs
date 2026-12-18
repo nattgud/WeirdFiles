@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace WeirdFiles;
 
-/// <summary>Översätter IP-adresser till domännamn (omvänd DNS) och land/organisation (ip-api.com).</summary>
+/// <summary>Translates IP addresses to domain names (reverse DNS) and country/organization (ip-api.com).</summary>
 public static class IpInfo
 {
     public sealed record Geo(string Country, string CountryCode, string City, string Isp, string Org, string As);
@@ -38,7 +38,7 @@ public static class IpInfo
         if (string.IsNullOrEmpty(ip)) return "";
         if (IPAddress.TryParse(ip, out var a) && IPAddress.IsLoopback(a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a)) return "localhost";
         if (Hosts.TryGetValue(ip, out var h)) return h;
-        return IsPrivate(ip) ? "(lokalt nätverk)" : "";
+        return IsPrivate(ip) ? "(local network)" : "";
     }
 
     public static string CountryText(string ip)
@@ -55,7 +55,7 @@ public static class IpInfo
         return string.Join("  ", new[] { org, g.As }.Where(s => !string.IsNullOrEmpty(s)));
     }
 
-    /// <summary>Omvänd DNS-uppslagning (PTR) för alla publika adresser som inte redan slagits upp.</summary>
+    /// <summary>Reverse DNS (PTR) lookup for all public addresses not already looked up.</summary>
     public static async Task ResolveHosts(IEnumerable<string> ips)
     {
         var todo = ips.Where(ip => !IsPrivate(ip) && !Hosts.ContainsKey(ip)).Distinct().ToList();
@@ -74,7 +74,7 @@ public static class IpInfo
         }));
     }
 
-    /// <summary>Slår upp land och organisation via ip-api.com (max 100 adresser per anrop). Returnerar ett felmeddelande eller null.</summary>
+    /// <summary>Looks up country and organization via ip-api.com (max 100 addresses per call). Returns an error message or null.</summary>
     public static async Task<string> ResolveGeo(IEnumerable<string> ips)
     {
         var todo = ips.Where(ip => !IsPrivate(ip) && !Geos.ContainsKey(ip)).Distinct().ToList();
@@ -84,7 +84,7 @@ public static class IpInfo
             {
                 var body = new StringContent(JsonSerializer.Serialize(chunk), Encoding.UTF8, "application/json");
                 using var resp = await Http.PostAsync("http://ip-api.com/batch?fields=status,country,countryCode,city,isp,org,as,query", body);
-                if ((int)resp.StatusCode == 429) return "Geolokalisering: för många förfrågningar till ip-api.com – försök igen om en minut.";
+                if ((int)resp.StatusCode == 429) return "Geolocation: too many requests to ip-api.com – try again in a minute.";
                 resp.EnsureSuccessStatusCode();
                 using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
                 foreach (var e in doc.RootElement.EnumerateArray())
@@ -99,6 +99,6 @@ public static class IpInfo
             }
             return null;
         }
-        catch (Exception ex) { return "Geolokalisering misslyckades: " + ex.Message; }
+        catch (Exception ex) { return "Geolocation failed: " + ex.Message; }
     }
 }
