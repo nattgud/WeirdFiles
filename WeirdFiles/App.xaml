@@ -1,0 +1,43 @@
+<Application x:Class="WeirdFiles.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml"
+             DispatcherUnhandledException="OnUnhandled">
+    <Application.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Margin" Value="3"/>
+            <Setter Property="Padding" Value="8,3"/>
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="GridLinesVisibility" Value="Vertical"/>
+            <Setter Property="VerticalGridLinesBrush" Value="#DDD"/>
+            <Setter Property="EnableRowVirtualization" Value="True"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style x:Key="RiskRow" TargetType="DataGridRow">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding RiskText}" Value="Hög">
+                    <Setter Property="Background" Value="#FFF4B4B4"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RiskText}" Value="Medel">
+                    <Setter Property="Background" Value="#FFFFD9A8"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding RiskText}" Value="Låg">
+                    <Setter Property="Background" Value="#FFFFF6C2"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Mono" TargetType="TextBox">
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+        </Style>
+    </Application.Resources>
+</Application>
