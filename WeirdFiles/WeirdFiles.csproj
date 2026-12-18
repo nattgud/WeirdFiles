@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
@@ -12,12 +13,18 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>WeirdFiles</AssemblyName>
     <RootNamespace>WeirdFiles</RootNamespace>
-    <Version>1.1.0</Version>
-    <NoWarn>$(NoWarn);CA1416;SYSLIB0057;CA1806;CS8632</NoWarn>
+    <Version>1.2.0</Version>
+    <NoWarn>$(NoWarn);CA1416;SYSLIB0057;CA1806;CS8632;WFAC010</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="System.Management" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WinForms is only used for the tray icon; keep its namespaces out of the global usings -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
   </ItemGroup>
 
 </Project>

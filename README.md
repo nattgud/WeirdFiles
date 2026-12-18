@@ -25,6 +25,13 @@ A Windows tool for investigating suspicious files and processes – for when Win
 - Optional country, city and organization/ASN via ip-api.com
 - Default view: outgoing connections to the internet
 
+**Background monitor** (optional, off by default)
+- Keeps running as an icon in the notification area when the window is closed
+- Checks for new processes at a regular interval (5 s – 5 min) with the same rules as the process list
+- Shows a notification for high-risk processes (optionally also medium risk) – only once per program, so you are not spammed. A program is warned about again only if its file changes
+- Optional start with Windows: a scheduled task that starts WeirdFiles in the background at logon with administrator rights, without a UAC prompt
+- History of all warnings, with a button to forget them
+
 ## Checks
 
 - Authenticode signature – embedded, via Windows security catalogs, and Store/MSIX packages
@@ -59,7 +66,7 @@ dotnet publish WeirdFiles -c Release -p:PublishSingleFile=true -o dist
 
 ## Settings
 
-The VirusTotal API key and the geolocation option are stored in `%APPDATA%\WeirdFiles\settings.json`.
+Settings (VirusTotal API key, geolocation, background monitor) are stored in `%APPDATA%\WeirdFiles\settings.json`, and the warning history in `alerts.json` in the same folder.
 
 ## License
 

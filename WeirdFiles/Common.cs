@@ -113,6 +113,14 @@ public sealed class Settings
 {
     public string VirusTotalApiKey { get; set; } = "";
     public bool GeoLookup { get; set; }
+    /// <summary>Watch for new processes in the background and warn about risky ones.</summary>
+    public bool Monitor { get; set; }
+    /// <summary>Also warn about medium risk (default: only high).</summary>
+    public bool AlertMedium { get; set; }
+    public int MonitorIntervalSeconds { get; set; } = 15;
+
+    static Settings _current;
+    public static Settings Current => _current ??= Load();
 
     static string FilePath => System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WeirdFiles", "settings.json");

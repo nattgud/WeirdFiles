@@ -178,6 +178,51 @@
                 </DockPanel>
             </TabItem>
 
+            <!-- ================= BACKGROUND MONITOR ================= -->
+            <TabItem x:Name="MonitorTab" Header="  Background monitor  ">
+                <DockPanel Margin="12">
+                    <StackPanel DockPanel.Dock="Top" MaxWidth="900" HorizontalAlignment="Left">
+                        <CheckBox x:Name="BackgroundCheck" Content="Run in the background and warn about risky new processes" FontWeight="Bold" FontSize="14"
+                                  Click="BackgroundCheck_Click"/>
+                        <TextBlock TextWrapping="Wrap" Margin="22,4,0,8">
+                            When enabled, closing the window keeps WeirdFiles running as an icon in the notification area (system tray).
+                            New processes are checked at a regular interval with the same rules as the process list, and a notification
+                            is shown for risky ones. Each program is only warned about once – unless its file changes.
+                            When disabled, WeirdFiles works as a normal program and exits when the window is closed.
+                        </TextBlock>
+                        <CheckBox x:Name="StartupCheck" Content="Start with Windows (in the background, as administrator, no UAC prompt)" Margin="22,0,0,4"
+                                  Click="StartupCheck_Click"/>
+                        <CheckBox x:Name="AlertMediumCheck" Content="Also warn about medium risk (default: only high risk)" Margin="22,0,0,4"
+                                  Click="AlertMediumCheck_Click"/>
+                        <WrapPanel Margin="22,0,0,4">
+                            <TextBlock Text="Check every" VerticalAlignment="Center"/>
+                            <ComboBox x:Name="IntervalBox" Width="80" Margin="6,0" SelectionChanged="IntervalBox_Changed">
+                                <ComboBoxItem Content="5" /><ComboBoxItem Content="10" /><ComboBoxItem Content="15" />
+                                <ComboBoxItem Content="30" /><ComboBoxItem Content="60" /><ComboBoxItem Content="300" />
+                            </ComboBox>
+                            <TextBlock Text="seconds" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="MonitorStatus" Margin="22,4,0,8" FontWeight="SemiBold"/>
+                        <WrapPanel>
+                            <TextBlock Text="Warnings shown so far (double-click to show the process if it is still running):" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                            <Button Content="Forget all warnings" Click="ClearAlerts_Click" Margin="12,3,3,3"
+                                    ToolTip="Programs you have already been warned about will be warned about again"/>
+                        </WrapPanel>
+                    </StackPanel>
+                    <DataGrid x:Name="AlertGrid" RowStyle="{StaticResource RiskRow}" MouseDoubleClick="AlertGrid_DoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" Width="140"/>
+                            <DataGridTextColumn Header="Risk" Binding="{Binding RiskText}" Width="60"/>
+                            <DataGridTextColumn Header="Score" Binding="{Binding Score}" Width="50"/>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="160"/>
+                            <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="60"/>
+                            <DataGridTextColumn Header="Findings" Binding="{Binding Flags}" Width="450"/>
+                            <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
             <!-- ================= SETTINGS ================= -->
             <TabItem Header="  Settings  ">
                 <StackPanel Margin="16" MaxWidth="800" HorizontalAlignment="Left">

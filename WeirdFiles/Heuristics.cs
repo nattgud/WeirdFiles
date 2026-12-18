@@ -392,4 +392,29 @@ public static class Heuristics
             f.Add(new Finding(Risk.High, "Module file does not exist on disk"));
         return f;
     }
+
+    /// <summary>Evaluates all processes, including a second pass for children of high-risk processes.</summary>
+    public static void EvaluateAll(List<ProcItem> list, AutoStart auto)
+    {
+        var map = list.GroupBy(p => p.Pid).ToDictionary(g => g.Key, g => g.First());
+        var counts = list.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        foreach (var p in list)
+        {
+            List<Finding> f;
+            try { f = EvaluateProcess(p, map, auto, counts); }
+            catch (Exception ex) { f = new List<Finding> { new(Risk.Info, "Analysis error: " + ex.Message) }; }
+            p.Findings = f;
+            p.Score = Scoring.Score(f);
+        }
+        // Second pass: children of high-risk processes
+        foreach (var p in list)
+        {
+            if (p.ParentAlive && map.TryGetValue(p.ParentPid, out var parent) && parent.Score >= 40 && parent.Pid > 4)
+            {
+                var f = new List<Finding>(p.Findings) { new(Risk.Medium, $"Started by the high-risk process {parent.Name} ({parent.Pid})") };
+                p.Findings = f;
+                p.Score = Scoring.Score(f);
+            }
+        }
+    }
 }

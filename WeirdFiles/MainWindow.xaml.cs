@@ -16,7 +16,7 @@ public partial class MainWindow : Window
 {
     readonly ObservableCollection<ProcItem> _procs = new();
     readonly ICollectionView _view;
-    readonly Settings _settings = Settings.Load();
+    readonly Settings _settings = Settings.Current;
     Dictionary<int, ProcItem> _map = new();
     AutoStart _auto;
     List<NetConn> _net = new();
@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         _view.SortDescriptions.Add(new SortDescription(nameof(ProcItem.Name), ListSortDirection.Ascending));
         VtKeyBox.Password = _settings.VirusTotalApiKey;
         GeoCheck.IsChecked = _settings.GeoLookup;
+        InitMonitorTab();
         SourceInitialized += OnSourceInitialized;
         Loaded += async (_, _) => await RefreshProcesses();
     }
@@ -122,7 +123,7 @@ public partial class MainWindow : Window
                 var a = AutoStart.Load();
                 List<NetConn> n;
                 try { n = NetScanner.GetAll(); } catch { n = new(); }
-                Evaluate(l, a);
+                Heuristics.EvaluateAll(l, a);
                 return (l, a, n);
             });
             _auto = auto;
@@ -140,7 +141,7 @@ public partial class MainWindow : Window
             {
                 Parallel.ForEach(list, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) },
                     p => { if (!string.IsNullOrEmpty(p.Path)) p.Sig = Signature.Check(p.Path); });
-                Evaluate(list, auto);
+                Heuristics.EvaluateAll(list, auto);
             });
             foreach (var p in list) p.Refresh();
             _view.Refresh();
@@ -159,30 +160,6 @@ public partial class MainWindow : Window
     {
         using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
         return new System.Security.Principal.WindowsPrincipal(id).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
-    }
-
-    static void Evaluate(List<ProcItem> list, AutoStart auto)
-    {
-        var map = list.GroupBy(p => p.Pid).ToDictionary(g => g.Key, g => g.First());
-        var counts = list.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
-        foreach (var p in list)
-        {
-            List<Finding> f;
-            try { f = Heuristics.EvaluateProcess(p, map, auto, counts); }
-            catch (Exception ex) { f = new List<Finding> { new(Risk.Info, "Analysis error: " + ex.Message) }; }
-            p.Findings = f;
-            p.Score = Scoring.Score(f);
-        }
-        // Second pass: children of high-risk processes
-        foreach (var p in list)
-        {
-            if (p.ParentAlive && map.TryGetValue(p.ParentPid, out var parent) && parent.Score >= 40 && parent.Pid > 4)
-            {
-                var f = new List<Finding>(p.Findings) { new(Risk.Medium, $"Started by the high-risk process {parent.Name} ({parent.Pid})") };
-                p.Findings = f;
-                p.Score = Scoring.Score(f);
-            }
-        }
     }
 
     void Reselect(int? pid)
@@ -620,6 +597,129 @@ public partial class MainWindow : Window
         if (_fileVt != null) sections.Add(("VirusTotal", _fileVt));
         Report.SaveSections(file, Path.GetFileName(_filePath), sections);
         OpenFile(file);
+    }
+
+    // =====================================================================
+    // Background monitor
+    // =====================================================================
+    bool _initMonitor;
+
+    void InitMonitorTab()
+    {
+        _initMonitor = true;
+        BackgroundCheck.IsChecked = _settings.Monitor;
+        AlertMediumCheck.IsChecked = _settings.AlertMedium;
+        bool task = false;
+        try { task = StartupTask.Exists(); } catch { }
+        StartupCheck.IsChecked = task;
+        StartupCheck.IsEnabled = _settings.Monitor;
+        var sec = _settings.MonitorIntervalSeconds.ToString();
+        IntervalBox.SelectedItem = IntervalBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Content == sec) ?? IntervalBox.Items[2];
+        UpdateMonitorStatus(_settings.Monitor);
+        ShowAlerts();
+        _initMonitor = false;
+    }
+
+    public void UpdateMonitorStatus(bool running)
+    {
+        MonitorStatus.Text = !_settings.Monitor ? "Background monitoring is off."
+            : running ? $"Monitoring is running – checking for new processes every {_settings.MonitorIntervalSeconds} seconds."
+            : "Monitoring is paused (resume from the tray icon menu).";
+        MonitorStatus.Foreground = _settings.Monitor && running ? Brushes.DarkGreen : Brushes.DimGray;
+    }
+
+    public void ShowAlerts() => AlertGrid.ItemsSource = AlertStore.Snapshot();
+
+    void BackgroundCheck_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = BackgroundCheck.IsChecked == true;
+        App.Current.SetBackground(on);
+        StartupCheck.IsEnabled = on;
+        if (!on && StartupCheck.IsChecked == true)
+        {
+            // Starting with Windows only makes sense in background mode.
+            try { StartupTask.Remove(); StartupCheck.IsChecked = false; }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "Start with Windows"); }
+        }
+        UpdateMonitorStatus(on);
+        SetStatus(on ? "Background monitoring enabled. Closing the window keeps WeirdFiles in the notification area."
+                     : "Background monitoring disabled. WeirdFiles exits when the window is closed.");
+    }
+
+    void StartupCheck_Click(object sender, RoutedEventArgs e)
+    {
+        bool on = StartupCheck.IsChecked == true;
+        try
+        {
+            if (on) StartupTask.Create(); else StartupTask.Remove();
+            SetStatus(on ? "WeirdFiles will start in the background when you log on to Windows." : "WeirdFiles will no longer start with Windows.");
+        }
+        catch (Exception ex)
+        {
+            StartupCheck.IsChecked = !on;
+            MessageBox.Show(this, ex.Message, "Start with Windows");
+        }
+    }
+
+    void AlertMediumCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.AlertMedium = AlertMediumCheck.IsChecked == true;
+        try { _settings.Save(); } catch { }
+    }
+
+    void IntervalBox_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initMonitor || IntervalBox.SelectedItem is not ComboBoxItem { Content: string v }) return;
+        _settings.MonitorIntervalSeconds = int.Parse(v);
+        try { _settings.Save(); } catch { }
+        if (_settings.Monitor) { App.Current.SetBackground(false); App.Current.SetBackground(true); }
+    }
+
+    void ClearAlerts_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Forget all warnings? Programs you have already been warned about will be warned about again if they are still risky.",
+                "Forget warnings", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        AlertStore.Clear();
+        ShowAlerts();
+    }
+
+    async void AlertGrid_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (AlertGrid.SelectedItem is Alert a) await ShowProcessFresh(a.Pid);
+    }
+
+    /// <summary>Brings the window back from the tray, optionally showing a specific process.</summary>
+    public async void ShowFromTray(int? pid)
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        if (pid != null) await ShowProcessFresh(pid.Value);
+    }
+
+    async Task ShowProcessFresh(int pid)
+    {
+        while (_refreshing) await Task.Delay(200);
+        if (!_map.ContainsKey(pid)) await RefreshProcesses();
+        while (_refreshing) await Task.Delay(200);
+        SelectProcess(pid);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (App.Current.HideInsteadOfClose())
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+        base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        App.Current.ExitApp();
     }
 
     // =====================================================================
