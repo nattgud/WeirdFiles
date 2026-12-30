@@ -31,6 +31,17 @@ public static class Report
         End(sb, file);
     }
 
+    public static void SaveHistory(string file, IEnumerable<HistoryEntry> entries)
+    {
+        var sb = Begin("History");
+        sb.Append("<table><tr><th>First seen</th><th>Last seen</th><th>Risk</th><th>Type</th><th>Process</th><th>PID</th><th>What</th><th>Findings</th></tr>");
+        foreach (var e in entries)
+            sb.Append($"<tr class=\"{E(e.RiskText)}\"><td>{e.FirstText}</td><td>{e.LastText}</td><td>{E(e.RiskText)}</td><td>{E(e.Category)}</td>" +
+                      $"<td>{E(e.ProcName)}</td><td>{e.PidText}</td><td>{E(e.Subject)}</td><td>{E(e.Details)}</td></tr>");
+        sb.Append("</table>");
+        End(sb, file);
+    }
+
     static StringBuilder Begin(string title)
     {
         var sb = new StringBuilder();

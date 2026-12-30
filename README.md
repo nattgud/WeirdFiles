@@ -32,6 +32,13 @@ A Windows tool for investigating suspicious files and processes – for when Win
 - Optional start with Windows: a scheduled task that starts WeirdFiles in the background at logon with administrator rights, without a UAC prompt
 - History of all warnings, with a button to forget them
 
+**History**
+- Remembers suspicious processes (medium risk or higher), their network connections and open files, and suspicious DLLs – also after the process has exited
+- Script and system tools (PowerShell, curl, mshta …) connecting to the internet are recorded too
+- Files you analyze that turn out suspicious are followed: every program seen using them is recorded
+- First and last time seen, filtering and HTML report. Kept for 7 days by default (1–90), can be turned off or cleared
+- Recorded while WeirdFiles is running, also in the background. Samples are taken every 10 seconds (open files every minute), so very short events can be missed
+
 ## Checks
 
 - Authenticode signature – embedded, via Windows security catalogs, and Store/MSIX packages
@@ -66,7 +73,7 @@ dotnet publish WeirdFiles -c Release -p:PublishSingleFile=true -o dist
 
 ## Settings
 
-Settings (VirusTotal API key, geolocation, background monitor) are stored in `%APPDATA%\WeirdFiles\settings.json`, and the warning history in `alerts.json` in the same folder.
+Settings (VirusTotal API key, geolocation, background monitor) are stored in `%APPDATA%\WeirdFiles\settings.json`, the warnings in `alerts.json` and the history in `history.json` in the same folder. The history never leaves your computer.
 
 ## License
 

@@ -118,6 +118,9 @@ public sealed class Settings
     /// <summary>Also warn about medium risk (default: only high).</summary>
     public bool AlertMedium { get; set; }
     public int MonitorIntervalSeconds { get; set; } = 15;
+    /// <summary>Remember suspicious activity while the program is running.</summary>
+    public bool KeepHistory { get; set; } = true;
+    public int HistoryDays { get; set; } = 7;
 
     static Settings _current;
     public static Settings Current => _current ??= Load();

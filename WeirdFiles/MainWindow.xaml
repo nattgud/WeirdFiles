@@ -8,7 +8,7 @@
             <TextBlock x:Name="StatusText" Text="Starting…"/>
         </StatusBar>
 
-        <TabControl x:Name="MainTabs">
+        <TabControl x:Name="MainTabs" SelectionChanged="MainTabs_SelectionChanged">
             <!-- ================= PROCESSES ================= -->
             <TabItem x:Name="ProcTab" Header="  Processes  ">
                 <Grid>
@@ -218,6 +218,45 @@
                             <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="60"/>
                             <DataGridTextColumn Header="Findings" Binding="{Binding Flags}" Width="450"/>
                             <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= HISTORY ================= -->
+            <TabItem x:Name="HistoryTab" Header="  History  ">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="2">
+                        <Button Content="⟳ Refresh" Click="HistoryFilter_Changed"/>
+                        <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="8,0,3,0"/>
+                        <TextBox x:Name="HistoryFilterBox" Width="180" VerticalContentAlignment="Center" TextChanged="HistoryFilter_Changed"/>
+                        <TextBlock Text="Show:" VerticalAlignment="Center" Margin="8,0,3,0"/>
+                        <ComboBox x:Name="HistoryType" Width="110" VerticalContentAlignment="Center" SelectedIndex="0" SelectionChanged="HistoryFilter_Changed">
+                            <ComboBoxItem Content="Everything"/><ComboBoxItem Content="Process"/><ComboBoxItem Content="Network"/>
+                            <ComboBoxItem Content="DLL"/><ComboBoxItem Content="File"/><ComboBoxItem Content="File use"/>
+                        </ComboBox>
+                        <Button Content="Export report" Click="ExportHistory_Click"/>
+                        <Button Content="Clear history" Click="ClearHistory_Click"/>
+                        <CheckBox x:Name="HistoryCheck" Content="Record history" VerticalAlignment="Center" Margin="12,0,8,0" Click="HistoryCheck_Click"/>
+                        <TextBlock Text="Keep for" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="HistoryDaysBox" Width="55" Margin="5,3" VerticalContentAlignment="Center" SelectionChanged="HistoryDays_Changed">
+                            <ComboBoxItem Content="1"/><ComboBoxItem Content="7"/><ComboBoxItem Content="30"/><ComboBoxItem Content="90"/>
+                        </ComboBox>
+                        <TextBlock Text="days" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="HistoryCount" VerticalAlignment="Center" Margin="16,0" Foreground="DimGray"/>
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="6,2,6,6" TextWrapping="Wrap" Foreground="DimGray"
+                               Text="Suspicious activity (medium risk or higher) seen while WeirdFiles is running, also in the background. Samples are taken every 10 seconds (open files every minute), so very short events can be missed. Files you analyze that turn out suspicious are followed from then on. Double-click to analyze the file."/>
+                    <DataGrid x:Name="HistoryGrid" RowStyle="{StaticResource RiskRow}" MouseDoubleClick="HistoryGrid_DoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Last seen" Binding="{Binding LastText}" Width="130"/>
+                            <DataGridTextColumn Header="First seen" Binding="{Binding FirstText}" Width="130"/>
+                            <DataGridTextColumn Header="Risk" Binding="{Binding RiskText}" Width="60"/>
+                            <DataGridTextColumn Header="Type" Binding="{Binding Category}" Width="65"/>
+                            <DataGridTextColumn Header="Process" Binding="{Binding ProcName}" Width="150"/>
+                            <DataGridTextColumn Header="PID" Binding="{Binding PidText}" Width="60"/>
+                            <DataGridTextColumn Header="What" Binding="{Binding Subject}" Width="450"/>
+                            <DataGridTextColumn Header="Findings" Binding="{Binding Details}" Width="*" MinWidth="300"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>

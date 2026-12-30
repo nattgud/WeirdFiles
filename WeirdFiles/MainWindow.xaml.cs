@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         VtKeyBox.Password = _settings.VirusTotalApiKey;
         GeoCheck.IsChecked = _settings.GeoLookup;
         InitMonitorTab();
+        InitHistoryTab();
         SourceInitialized += OnSourceInitialized;
         Loaded += async (_, _) => await RefreshProcesses();
     }
@@ -267,23 +268,8 @@ public partial class MainWindow : Window
         SetStatus($"Reading and checking DLLs for {p.Name} ({p.Pid})…");
         try
         {
-            var rows = await Task.Run(() =>
-            {
-                var list = new List<ModRow>();
-                using (var pr = Process.GetProcessById(p.Pid))
-                    foreach (ProcessModule m in pr.Modules)
-                    {
-                        list.Add(new ModRow { Name = m.ModuleName, Path = m.FileName });
-                        m.Dispose();
-                    }
-                Parallel.ForEach(list, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) }, r =>
-                {
-                    r.Sig = Signature.Check(r.Path);
-                    r.Findings = Heuristics.EvaluateModule(r.Path, r.Sig);
-                    r.Score = Scoring.Score(r.Findings);
-                });
-                return list.OrderByDescending(r => r.Score).ThenBy(r => r.Name).ToList();
-            });
+            var rows = await Task.Run(() => ModuleScanner.Scan(p.Pid));
+            if (_settings.KeepHistory) App.Current.History.AddDllCheck(p, rows);
             _dlls = rows; _dllsPid = p.Pid;
             DllGrid.ItemsSource = rows;
             DllTab.IsSelected = true;
@@ -342,7 +328,7 @@ public partial class MainWindow : Window
 
     void ExportList_Click(object sender, RoutedEventArgs e)
     {
-        var file = AskSave("processlista");
+        var file = AskSave("processes");
         if (file == null) return;
         Report.SaveProcessTable(file, _procs.OrderByDescending(p => p.Score).ThenBy(p => p.Name));
         OpenFile(file);
@@ -508,6 +494,7 @@ public partial class MainWindow : Window
             {
                 var auto = _auto;
                 var rep = await Task.Run(() => FileAnalyzer.Analyze(path, auto ?? AutoStart.Load()));
+                if (_settings.KeepHistory) App.Current.History.AddFileCheck(Path.GetFullPath(path), rep.Score, Scoring.Flags(rep.Findings));
                 if (_filePath != path) return;
                 _fileReport = rep;
                 FileReportBox.Text = rep.ToText();
@@ -720,6 +707,79 @@ public partial class MainWindow : Window
     {
         base.OnClosed(e);
         App.Current.ExitApp();
+    }
+
+    // =====================================================================
+    // History
+    // =====================================================================
+    bool _initHistory;
+
+    void InitHistoryTab()
+    {
+        _initHistory = true;
+        HistoryCheck.IsChecked = _settings.KeepHistory;
+        string days = _settings.HistoryDays.ToString();
+        HistoryDaysBox.SelectedItem = HistoryDaysBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => (string)i.Content == days) ?? HistoryDaysBox.Items[1];
+        _initHistory = false;
+    }
+
+    List<HistoryEntry> FilteredHistory()
+    {
+        string cat = HistoryType.SelectedIndex > 0 ? (string)((ComboBoxItem)HistoryType.SelectedItem).Content : null;
+        string f = HistoryFilterBox.Text.Trim();
+        bool Has(string s) => (s ?? "").Contains(f, StringComparison.OrdinalIgnoreCase);
+        return HistoryStore.Default.Snapshot().Where(h => (cat == null || h.Category == cat) &&
+            (f.Length == 0 || h.PidText == f || Has(h.ProcName) || Has(h.Subject) || Has(h.Details))).ToList();
+    }
+
+    void ShowHistory()
+    {
+        if (HistoryGrid == null) return;
+        var rows = FilteredHistory();
+        HistoryGrid.ItemsSource = rows;
+        HistoryCount.Text = $"{rows.Count} entries";
+    }
+
+    void MainTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.OriginalSource == MainTabs && HistoryTab?.IsSelected == true) ShowHistory();
+    }
+
+    void HistoryFilter_Changed(object sender, RoutedEventArgs e) => ShowHistory();
+
+    void HistoryCheck_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.KeepHistory = HistoryCheck.IsChecked == true;
+        try { _settings.Save(); } catch { }
+        if (_settings.KeepHistory) App.Current.History.Start(); else App.Current.History.Stop();
+        SetStatus(_settings.KeepHistory ? "History is being recorded." : "History is no longer recorded. Existing entries are kept until you clear them.");
+    }
+
+    void HistoryDays_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initHistory || HistoryDaysBox.SelectedItem is not ComboBoxItem { Content: string v }) return;
+        _settings.HistoryDays = int.Parse(v);
+        try { _settings.Save(); } catch { }
+    }
+
+    void ClearHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Delete the whole history? This cannot be undone.", "Clear history",
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        HistoryStore.Default.Clear();
+        ShowHistory();
+    }
+
+    void ExportHistory_Click(object sender, RoutedEventArgs e)
+    {
+        if (AskSave("history") is not { } file) return;
+        Report.SaveHistory(file, FilteredHistory());
+        OpenFile(file);
+    }
+
+    async void HistoryGrid_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (HistoryGrid.SelectedItem is HistoryEntry { FilePath: { Length: > 0 } path }) await AnalyzeFile(path);
     }
 
     // =====================================================================

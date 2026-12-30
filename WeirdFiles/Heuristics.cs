@@ -67,7 +67,7 @@ public static class Heuristics
     static readonly string[] ExtraTargets =
     {
         "chrome", "msedge", "firefox", "opera", "brave", "onedrive", "teams", "outlook", "winword", "excel",
-        "steam", "discord", "spotify", "msmpeng", "securityhealthservice", "nissrv", "mpcmdrun", "javaw", "python"
+        "steam", "discord", "spotify", "msmpeng", "securityhealthservice", "nissrv", "mpcmdrun", "javaw", "java", "python", "pythonw"
     };
 
     static readonly string[] LookalikeTargets =
@@ -92,6 +92,9 @@ public static class Heuristics
 
     static readonly string[] ExecExt = { ".exe", ".scr", ".com", ".pif", ".bat", ".cmd", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".ps1", ".lnk", ".cpl", ".msi", ".jar" };
     static readonly string[] DocExt = { ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".jpg", ".jpeg", ".png", ".gif", ".mp3", ".mp4", ".avi", ".zip", ".rar", ".rtf", ".csv", ".html", ".mov", ".wav" };
+
+    /// <summary>Windows and script tools that malware often uses to do its work.</summary>
+    public static bool IsSystemTool(string file) => Lolbins.Contains(Path.GetFileNameWithoutExtension(file));
 
     public static bool IsExecutableExt(string file) => ExecExt.Contains(Path.GetExtension(file).ToLowerInvariant());
 
@@ -374,7 +377,7 @@ public static class Heuristics
         if (Location(path) is { } loc)
         {
             var lvl = unsigned ? Bump(loc.lvl) : loc.lvl;
-            if (lvl > Risk.Info) f.Add(new Finding(lvl, $"Loaded from {loc.desc}" + (unsigned ? " and unsigned" : "")));
+            if (lvl > Risk.Info) f.Add(new Finding(lvl, $"Located {loc.desc}" + (unsigned ? " and unsigned" : "")));
         }
 
         if (sig != null)
@@ -382,7 +385,9 @@ public static class Heuristics
             if (sig.State is SigState.Invalid or SigState.Untrusted)
                 f.Add(new Finding(Risk.High, $"Invalid/untrusted signature: {sig.Message}"));
             else if (sig.State == SigState.Unsigned)
-                f.Add(new Finding(IsWindowsPath(path) ? Risk.Medium : Risk.Low, "Unsigned"));
+                // .NET compiles native images on this computer, so they are never signed (the folder is write-protected).
+                f.Add(new Finding(path.StartsWith(Path.Combine(WinDir, @"assembly\NativeImages_"), OIC) ? Risk.Info
+                    : IsWindowsPath(path) ? Risk.Medium : Risk.Low, "Unsigned"));
         }
 
         string ext = Path.GetExtension(file).ToLowerInvariant();

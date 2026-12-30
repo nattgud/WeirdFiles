@@ -91,7 +91,7 @@ public static class HandleScanner
             {
                 int st = Native.NtQuerySystemInformation(SystemExtendedHandleInformation, buf, len, out int ret);
                 if (st == STATUS_INFO_LENGTH_MISMATCH) { len = Math.Max(len * 2, ret + (1 << 20)); continue; }
-                if (st != 0) throw new Win32Exception($"NtQuerySystemInformation misslyckades (0x{st:X8})");
+                if (st != 0) throw new Win32Exception($"NtQuerySystemInformation failed (0x{st:X8})");
                 long count = Marshal.ReadInt64(buf);
                 var list = new List<Entry>((int)count);
                 for (long i = 0; i < count; i++)
@@ -123,7 +123,10 @@ public static class HandleScanner
     }
 
     /// <summary>Lists open files, for one process or all.</summary>
-    public static List<OpenFileRow> Scan(int? pidFilter, Func<string, bool> pathFilter = null)
+    public static List<OpenFileRow> Scan(int? pid, Func<string, bool> pathFilter = null) =>
+        Scan(p => pid == null || p == pid, pathFilter);
+
+    public static List<OpenFileRow> Scan(Func<int, bool> pidFilter, Func<string, bool> pathFilter)
     {
         var entries = QueryWithFileType(out ushort ft);
         var result = new List<OpenFileRow>();
@@ -137,7 +140,7 @@ public static class HandleScanner
             foreach (var e in entries)
             {
                 if (e.Type != ft || e.Pid <= 4 || e.Pid == me) continue;
-                if (pidFilter.HasValue && e.Pid != pidFilter.Value) continue;
+                if (!pidFilter(e.Pid)) continue;
                 if (!procHandles.TryGetValue(e.Pid, out var hp))
                 {
                     hp = Native.OpenProcess(Native.PROCESS_DUP_HANDLE, false, e.Pid);
@@ -197,7 +200,7 @@ public static class HandleScanner
 
         try
         {
-            foreach (var f in Scan(null, match)) Add(f.Pid, f.ProcName, "Open file handle", f.Path);
+            foreach (var f in Scan((int?)null, match)) Add(f.Pid, f.ProcName, "Open file handle", f.Path);
         }
         catch (Exception ex) { Add(0, "(error)", "Handle scan failed", ex.Message); }
 

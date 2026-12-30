@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace WeirdFiles;
@@ -85,11 +84,8 @@ public static class AlertStore
 public sealed class ProcessMonitor : IDisposable
 {
     readonly HashSet<(int Pid, DateTime? Started)> _seen = new();
-    readonly HashSet<int> _lastPids = new();
     readonly string _ownPath = Environment.ProcessPath ?? "";
     System.Threading.Timer _timer;
-    AutoStart _auto;
-    DateTime _autoLoaded;
     int _busy;
 
     /// <summary>Raised (on a worker thread) with the new warnings from one check.</summary>
@@ -123,29 +119,11 @@ public sealed class ProcessMonitor : IDisposable
     /// <summary>One check. Public so it can be tested without a timer.</summary>
     public List<Alert> Check()
     {
-        // Cheap first step: only do the full scan if there are process IDs we have not seen.
-        var pids = new HashSet<int>();
-        foreach (var pr in Process.GetProcesses()) { pids.Add(pr.Id); pr.Dispose(); }
-        bool anyNew = pids.Any(id => !_lastPids.Contains(id));
-        _lastPids.Clear(); _lastPids.UnionWith(pids);
-        if (!anyNew) return new();
-
-        var list = ProcessScanner.GetAll();
-        if (_auto == null || DateTime.UtcNow - _autoLoaded > TimeSpan.FromMinutes(5))
-        {
-            _auto = AutoStart.Load();
-            _autoLoaded = DateTime.UtcNow;
-        }
-
+        var list = ProcessSnapshot.Get();
         var fresh = list.Where(p => !_seen.Contains((p.Pid, p.Started))).ToList();
         _seen.Clear();
         foreach (var p in list) _seen.Add((p.Pid, p.Started));
         if (fresh.Count == 0) return new();
-
-        // Signatures are cached per file, so checking all of them is cheap after the first round.
-        foreach (var p in list)
-            if (!string.IsNullOrEmpty(p.Path)) p.Sig = Signature.Check(p.Path);
-        Heuristics.EvaluateAll(list, _auto);
 
         int threshold = Settings.Current.AlertMedium ? 15 : 40;
         var alerts = new List<Alert>();

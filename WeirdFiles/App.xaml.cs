@@ -15,6 +15,7 @@ public partial class App : Application
     Forms.NotifyIcon _tray;
     Forms.ToolStripMenuItem _pauseItem;
     ProcessMonitor _monitor;
+    public HistoryRecorder History { get; } = new();
     int? _lastAlertPid;
     bool _hiddenTipShown;
 
@@ -57,6 +58,7 @@ public partial class App : Application
         }) { IsBackground = true }.Start();
 
         _main = new MainWindow();
+        if (Settings.Current.KeepHistory) History.Start();
         if (Settings.Current.Monitor) StartBackground();
         if (!background) _main.Show();
     }
@@ -112,7 +114,8 @@ public partial class App : Application
     void TogglePause()
     {
         if (_monitor == null) return;
-        if (_monitor.Running) _monitor.Stop(); else _monitor.Start();
+        if (_monitor.Running) { _monitor.Stop(); History.Stop(); }
+        else { _monitor.Start(); if (Settings.Current.KeepHistory) History.Start(); }
         UpdateTray();
     }
 
@@ -175,6 +178,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         StopBackground();
+        History.Dispose();
         base.OnExit(e);
     }
 
