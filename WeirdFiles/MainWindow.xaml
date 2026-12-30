@@ -244,9 +244,10 @@
                         </ComboBox>
                         <TextBlock Text="days" VerticalAlignment="Center"/>
                         <TextBlock x:Name="HistoryCount" VerticalAlignment="Center" Margin="16,0" Foreground="DimGray"/>
+                        <TextBlock x:Name="RealtimeStatus" VerticalAlignment="Center" Foreground="DimGray"/>
                     </WrapPanel>
                     <TextBlock DockPanel.Dock="Top" Margin="6,2,6,6" TextWrapping="Wrap" Foreground="DimGray"
-                               Text="Suspicious activity (medium risk or higher) seen while WeirdFiles is running, also in the background. Samples are taken every 10 seconds (open files every minute), so very short events can be missed. Files you analyze that turn out suspicious are followed from then on. Double-click to analyze the file."/>
+                               Text="Suspicious activity (medium risk or higher) seen while WeirdFiles is running, also in the background. Windows reports events as they happen, so very short ones are included. Files you analyze that turn out suspicious are followed from then on. Double-click to analyze the file."/>
                     <DataGrid x:Name="HistoryGrid" RowStyle="{StaticResource RiskRow}" MouseDoubleClick="HistoryGrid_DoubleClick">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Last seen" Binding="{Binding LastText}" Width="130"/>

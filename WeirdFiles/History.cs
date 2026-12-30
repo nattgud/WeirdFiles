@@ -57,6 +57,11 @@ public sealed class HistoryStore
         lock (_lock) return _entries.Values.OrderByDescending(e => e.LastSeen).ThenByDescending(e => e.Score).ToList();
     }
 
+    public List<HistoryEntry> OfCategory(string category)
+    {
+        lock (_lock) return _entries.Values.Where(e => e.Category == category).ToList();
+    }
+
     public void Record(string category, int score, string procName, int pid, string procPath, string subject, string details, string filePath, string keySubject = null)
     {
         string key = string.Join("|", category, string.IsNullOrEmpty(procPath) ? procName : procPath, keySubject ?? subject).ToLowerInvariant();
@@ -128,17 +133,13 @@ public sealed class HistoryRecorder : IDisposable
 
     readonly HistoryStore _store;
     readonly HashSet<(int, DateTime?)> _dllChecked = new();
-    static readonly string[] SystemDirs =
-    {
-        Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\",
-        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + "\\",
-        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) + "\\"
-    };
     DateTime _lastFiles, _lastDlls = DateTime.UtcNow;
     System.Threading.Timer _timer;
     int _busy;
 
     public HistoryRecorder(HistoryStore store = null) => _store = store ?? HistoryStore.Default;
+
+    public bool Running => _timer != null;
 
     public void Start() => _timer ??= new System.Threading.Timer(_ => Tick(), null, 5000, 10000);
 
@@ -164,14 +165,12 @@ public sealed class HistoryRecorder : IDisposable
     {
         var procs = ProcessSnapshot.Get().Where(p => p.Pid > 4 && p.Pid != Environment.ProcessId).ToList();
         var map = procs.GroupBy(p => p.Pid).ToDictionary(g => g.Key, g => g.First());
-        var watched = _store.Snapshot().Where(e => e.Category == HistoryEntry.File)
-            .GroupBy(e => e.FilePath, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var watched = WatchedFiles();
 
         foreach (var p in procs)
         {
-            if (p.Score >= Threshold)
-                _store.Record(HistoryEntry.Process, p.Score, p.Name, p.Pid, p.Path, p.Path ?? p.Name, p.FlagsText, p.Path);
-            if (p.Path != null && watched.TryGetValue(p.Path, out var w)) RecordUse(w, p.Name, p.Pid, p.Path, "Running as program");
+            if (p.Score >= Threshold) RecordProcess(p);
+            if (p.Path != null && watched.TryGetValue(p.Path, out var w)) RecordUse(w, p, "Running as program");
         }
 
         // One failing source must not stop the others.
@@ -186,16 +185,35 @@ public sealed class HistoryRecorder : IDisposable
         _store.Save();
     }
 
-    void RecordUse(HistoryEntry file, string name, int pid, string procPath, string how) =>
-        _store.Record(HistoryEntry.FileUse, file.Score, name, pid, procPath, file.FilePath, $"{how}. File: {file.Details}", file.FilePath);
+    /// <summary>Files that were analyzed and found suspicious.</summary>
+    public Dictionary<string, HistoryEntry> WatchedFiles() => _store.OfCategory(HistoryEntry.File)
+        .GroupBy(e => e.FilePath, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    public void RecordProcess(ProcItem p) =>
+        _store.Record(HistoryEntry.Process, p.Score, p.Name, p.Pid, p.Path, p.Path ?? p.Name, p.FlagsText, p.Path);
+
+    public void RecordUse(HistoryEntry file, ProcItem p, string how) =>
+        _store.Record(HistoryEntry.FileUse, file.Score, p.Name, p.Pid, p.Path, file.FilePath, $"{how}. File: {file.Details}", file.FilePath);
+
+    public void RecordFile(ProcItem p, string path) =>
+        _store.Record(HistoryEntry.FileUse, p.Score, p.Name, p.Pid, p.Path, path, "Opened by a suspicious process: " + p.FlagsText, path);
+
+    /// <summary>Windows' and installed programs' own files say nothing, and libraries are covered by the DLL check.</summary>
+    public static bool IsInteresting(string path) => !DevicePath.InSystemDirs(path) && !path.StartsWith(@"\Device\") &&
+        Path.GetExtension(path).ToLowerInvariant() is not (".dll" or ".mui" or ".winmd");
+
+    public void Commit() => _store.Save();
 
     void SampleNetwork(Dictionary<int, ProcItem> map)
     {
         var hits = NetScanner.GetAll().Where(n => map.TryGetValue(n.Pid, out var p) &&
             ((p.Score >= Threshold && (n.IsExternal || n.Direction == "Listening")) || (n.IsExternal && Heuristics.IsSystemTool(p.Name)))).ToList();
-        if (hits.Count == 0) return;
+        if (hits.Count > 0) RecordConnections(hits.Select(n => (map[n.Pid], n)).ToList());
+    }
 
-        var ips = hits.Where(n => n.IsExternal).Select(n => n.RemoteIp).Distinct().ToList();
+    public void RecordConnections(List<(ProcItem, NetConn)> conns)
+    {
+        var ips = conns.Select(c => c.Item2).Where(n => n.IsExternal).Select(n => n.RemoteIp).Distinct().ToList();
         try
         {
             IpInfo.ResolveHosts(ips).Wait();
@@ -203,9 +221,8 @@ public sealed class HistoryRecorder : IDisposable
         }
         catch { }
 
-        foreach (var n in hits)
+        foreach (var (p, n) in conns)
         {
-            var p = map[n.Pid];
             bool risky = p.Score >= Threshold;
             string why = risky ? p.FlagsText : "System/script tool with an internet connection";
             if (n.Direction == "Listening")
@@ -234,11 +251,11 @@ public sealed class HistoryRecorder : IDisposable
             try { mods = ModuleScanner.Scan(p.Pid); } catch { continue; } // protected or exited
             RecordDlls(p, mods);
             foreach (var m in mods)
-                if (m.Path != null && watched.TryGetValue(m.Path, out var w)) RecordUse(w, p.Name, p.Pid, p.Path, "Loaded as module (DLL)");
+                if (m.Path != null && watched.TryGetValue(m.Path, out var w)) RecordUse(w, p, "Loaded as module (DLL)");
         }
     }
 
-    void RecordDlls(ProcItem p, List<ModRow> mods)
+    public void RecordDlls(ProcItem p, List<ModRow> mods)
     {
         foreach (var m in mods)
             if (m.Score >= Threshold && !string.Equals(m.Path, p.Path, StringComparison.OrdinalIgnoreCase))
@@ -254,14 +271,12 @@ public sealed class HistoryRecorder : IDisposable
         foreach (var f in files)
         {
             if (!map.TryGetValue(f.Pid, out var p)) continue;
-            if (watched.TryGetValue(f.Path, out var w)) { RecordUse(w, p.Name, p.Pid, p.Path, "Open file handle"); continue; }
-            // Windows' and installed programs' own files say nothing, and libraries are covered by the DLL check.
-            if (!risky.Contains(f.Pid) || SystemDirs.Any(d => f.Path.StartsWith(d, StringComparison.OrdinalIgnoreCase)) ||
-                f.Ext.ToLowerInvariant() is ".dll" or ".mui" or ".winmd" || Directory.Exists(f.Path)) continue;
+            if (watched.TryGetValue(f.Path, out var w)) { RecordUse(w, p, "Open file handle"); continue; }
+            if (!risky.Contains(f.Pid) || !IsInteresting(f.Path) || Directory.Exists(f.Path)) continue;
             int n = perProc.GetValueOrDefault(f.Pid);
             if (n >= MaxFilesPerProcess) continue;
             perProc[f.Pid] = n + 1;
-            _store.Record(HistoryEntry.FileUse, p.Score, p.Name, p.Pid, p.Path, f.Path, "Opened by a suspicious process: " + p.FlagsText, f.Path);
+            RecordFile(p, f.Path);
         }
     }
 
@@ -291,6 +306,14 @@ public static class ProcessSnapshot
     static HashSet<int> _pids = new();
     static AutoStart _auto;
     static DateTime _autoLoaded;
+    static volatile Dictionary<int, ProcItem> _byPid;
+
+    public static AutoStart Auto => _auto;
+
+    /// <summary>Looks in the latest list without scanning the system again.</summary>
+    public static ProcItem Find(int pid) => _byPid?.GetValueOrDefault(pid);
+
+    public static void EnsureLoaded() { if (_byPid == null) Get(); }
 
     public static List<ProcItem> Get()
     {
@@ -308,6 +331,7 @@ public static class ProcessSnapshot
                 if (!string.IsNullOrEmpty(p.Path)) p.Sig = Signature.Check(p.Path);
             Heuristics.EvaluateAll(list, _auto);
             _pids = pids;
+            _byPid = list.GroupBy(p => p.Pid).ToDictionary(g => g.Key, g => g.First());
             return _list = list;
         }
     }

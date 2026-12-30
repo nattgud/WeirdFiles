@@ -37,7 +37,8 @@ A Windows tool for investigating suspicious files and processes – for when Win
 - Script and system tools (PowerShell, curl, mshta …) connecting to the internet are recorded too
 - Files you analyze that turn out suspicious are followed: every program seen using them is recorded
 - First and last time seen, filtering and HTML report. Kept for 7 days by default (1–90), can be turned off or cleared
-- Recorded while WeirdFiles is running, also in the background. Samples are taken every 10 seconds (open files every minute), so very short events can be missed
+- Recorded while WeirdFiles is running, also in the background
+- Uses real-time events from Windows (ETW) for started processes, loaded DLLs, connections and opened files, so even processes that only live for milliseconds are caught. Regular checks run alongside as a backup
 
 ## Checks
 

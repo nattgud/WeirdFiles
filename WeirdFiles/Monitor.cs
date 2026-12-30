@@ -123,10 +123,17 @@ public sealed class ProcessMonitor : IDisposable
         var fresh = list.Where(p => !_seen.Contains((p.Pid, p.Started))).ToList();
         _seen.Clear();
         foreach (var p in list) _seen.Add((p.Pid, p.Started));
-        if (fresh.Count == 0) return new();
+        return Report(fresh);
+    }
 
+    readonly object _reportLock = new();
+
+    /// <summary>Warns about the risky ones among newly started processes.</summary>
+    public List<Alert> Report(IEnumerable<ProcItem> fresh)
+    {
         int threshold = Settings.Current.AlertMedium ? 15 : 40;
         var alerts = new List<Alert>();
+        lock (_reportLock)
         foreach (var p in fresh.Where(p => p.Score >= threshold).OrderByDescending(p => p.Score))
         {
             if (p.Pid == Environment.ProcessId || string.Equals(p.Path, _ownPath, StringComparison.OrdinalIgnoreCase)) continue;

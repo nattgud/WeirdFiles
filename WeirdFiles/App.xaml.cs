@@ -16,6 +16,7 @@ public partial class App : Application
     Forms.ToolStripMenuItem _pauseItem;
     ProcessMonitor _monitor;
     public HistoryRecorder History { get; } = new();
+    public RealtimeMonitor Realtime { get; private set; }
     int? _lastAlertPid;
     bool _hiddenTipShown;
 
@@ -58,8 +59,10 @@ public partial class App : Application
         }) { IsBackground = true }.Start();
 
         _main = new MainWindow();
+        Realtime = new RealtimeMonitor(History, () => _monitor);
         if (Settings.Current.KeepHistory) History.Start();
         if (Settings.Current.Monitor) StartBackground();
+        UpdateRealtime();
         if (!background) _main.Show();
     }
 
@@ -72,6 +75,13 @@ public partial class App : Application
         Settings.Current.Save();
         if (on) StartBackground();
         else StopBackground();
+        UpdateRealtime();
+    }
+
+    /// <summary>Events are only collected while the monitor or the history needs them.</summary>
+    public void UpdateRealtime()
+    {
+        if (History.Running || _monitor?.Running == true) Realtime.Start(); else Realtime.Stop();
     }
 
     void StartBackground()
@@ -116,6 +126,7 @@ public partial class App : Application
         if (_monitor == null) return;
         if (_monitor.Running) { _monitor.Stop(); History.Stop(); }
         else { _monitor.Start(); if (Settings.Current.KeepHistory) History.Start(); }
+        UpdateRealtime();
         UpdateTray();
     }
 
@@ -178,6 +189,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         StopBackground();
+        Realtime?.Dispose();
         History.Dispose();
         base.OnExit(e);
     }

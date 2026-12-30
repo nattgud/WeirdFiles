@@ -610,7 +610,7 @@ public partial class MainWindow : Window
     public void UpdateMonitorStatus(bool running)
     {
         MonitorStatus.Text = !_settings.Monitor ? "Background monitoring is off."
-            : running ? $"Monitoring is running – checking for new processes every {_settings.MonitorIntervalSeconds} seconds."
+            : running ? $"Monitoring is running – new processes are checked as they start, and all processes every {_settings.MonitorIntervalSeconds} seconds."
             : "Monitoring is paused (resume from the tray icon menu).";
         MonitorStatus.Foreground = _settings.Monitor && running ? Brushes.DarkGreen : Brushes.DimGray;
     }
@@ -738,6 +738,11 @@ public partial class MainWindow : Window
         var rows = FilteredHistory();
         HistoryGrid.ItemsSource = rows;
         HistoryCount.Text = $"{rows.Count} entries";
+        var rt = App.Current.Realtime;
+        long lost = rt?.Running == true && rt.Error == "" ? KernelEvents.LostEvents() : 0;
+        RealtimeStatus.Text = rt?.Running != true ? "Real-time events: off"
+            : rt.Error != "" ? $"Real-time events: not available ({rt.Error}) – only regular checks"
+            : lost > 0 ? $"Real-time events: on ({lost} lost because the computer was busy)" : "Real-time events: on";
     }
 
     void MainTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -752,6 +757,7 @@ public partial class MainWindow : Window
         _settings.KeepHistory = HistoryCheck.IsChecked == true;
         try { _settings.Save(); } catch { }
         if (_settings.KeepHistory) App.Current.History.Start(); else App.Current.History.Stop();
+        App.Current.UpdateRealtime();
         SetStatus(_settings.KeepHistory ? "History is being recorded." : "History is no longer recorded. Existing entries are kept until you clear them.");
     }
 
