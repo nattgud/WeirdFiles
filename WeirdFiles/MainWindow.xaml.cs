@@ -728,7 +728,7 @@ public partial class MainWindow : Window
         string cat = HistoryType.SelectedIndex > 0 ? (string)((ComboBoxItem)HistoryType.SelectedItem).Content : null;
         string f = HistoryFilterBox.Text.Trim();
         bool Has(string s) => (s ?? "").Contains(f, StringComparison.OrdinalIgnoreCase);
-        return HistoryStore.Default.Snapshot().Where(h => (cat == null || h.Category == cat) &&
+        return HistoryStore.Default.Snapshot().Where(h => !h.IsApproved && (cat == null || h.Category == cat) &&
             (f.Length == 0 || h.PidText == f || Has(h.ProcName) || Has(h.Subject) || Has(h.Details))).ToList();
     }
 
@@ -747,7 +747,9 @@ public partial class MainWindow : Window
 
     void MainTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (e.OriginalSource == MainTabs && HistoryTab?.IsSelected == true) ShowHistory();
+        if (e.OriginalSource != MainTabs) return;
+        if (HistoryTab?.IsSelected == true) ShowHistory();
+        if (ApprovedTab?.IsSelected == true) ApprovedGrid.ItemsSource = Approvals.All();
     }
 
     void HistoryFilter_Changed(object sender, RoutedEventArgs e) => ShowHistory();
@@ -786,6 +788,109 @@ public partial class MainWindow : Window
     async void HistoryGrid_DoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (HistoryGrid.SelectedItem is HistoryEntry { FilePath: { Length: > 0 } path }) await AnalyzeFile(path);
+    }
+
+    // =====================================================================
+    // Approved files
+    // =====================================================================
+    async void ProcApprove_Click(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not { } p) return;
+        if (string.IsNullOrEmpty(p.Path)) { SetStatus($"The path of {p.Name} is unknown, so it cannot be approved."); return; }
+        await ToggleApproval(p.Path, p.CommandLine, p.Findings);
+    }
+
+    async void DllApprove_Click(object sender, RoutedEventArgs e)
+    {
+        if (DllGrid.SelectedItem is ModRow { Path: not null } m) await ToggleApproval(m.Path, null, m.Findings);
+    }
+
+    async void FileApprove_Click(object sender, RoutedEventArgs e)
+    {
+        if (_fileReport is not { } r) { SetStatus("Analyze a file first."); return; }
+        string path = System.IO.Path.GetFullPath(r.Path);
+        await ToggleApproval(path, null, r.Findings);
+        await AnalyzeFile(path);
+    }
+
+    async void HistoryApprove_Click(object sender, RoutedEventArgs e)
+    {
+        if (HistoryGrid.SelectedItem is not HistoryEntry h) return;
+        // For a file opened by a suspicious process, the process is what was flagged.
+        string path = h.Category == HistoryEntry.FileUse && h.Details.StartsWith(HistoryEntry.OpenedBy) ? h.ProgramPath : h.FilePath;
+        if (string.IsNullOrEmpty(path)) { SetStatus("The path is unknown, so it cannot be approved."); return; }
+        await ToggleApproval(path, null, null, h.Details);
+    }
+
+    async void AlertApprove_Click(object sender, RoutedEventArgs e)
+    {
+        if (AlertGrid.SelectedItem is Alert { Path.Length: > 0 } a) await ToggleApproval(a.Path, null, null, a.Flags);
+    }
+
+    async Task ToggleApproval(string path, string commandLine, List<Finding> findings, string flags = null)
+    {
+        string name = System.IO.Path.GetFileName(path);
+        try
+        {
+            if (Approvals.Find(path, commandLine) is { } existing)
+            {
+                if (MessageBox.Show(this, $"{name} is approved. Remove the approval, so that it is checked again?\n\n{path}", "Remove approval",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                Approvals.Remove(existing);
+                SetStatus($"{name} is no longer approved.");
+            }
+            else
+            {
+                bool cmd = Approvals.NeedsCommandLine(path);
+                if (cmd && string.IsNullOrWhiteSpace(commandLine))
+                {
+                    MessageBox.Show(this, $"{name} can run any script, so approving it as a whole would let malware through.\n\nSelect the running process in the Processes tab instead. Then only that exact command line is approved.",
+                        "Cannot approve", MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+                string why = findings?.Count > 0 ? string.Join("\n", findings.OrderByDescending(f => f.Level).Take(8).Select(f => "• " + f)) : flags;
+                string shownCmd = commandLine?.Length > 400 ? commandLine[..400] + "…" : commandLine;
+                if (MessageBox.Show(this, $"Approve {name}?\n\n{path}\n" + (cmd ? $"\nOnly with this command line:\n{shownCmd}\n" : "") +
+                        (string.IsNullOrEmpty(why) ? "" : $"\nFindings that will be ignored:\n{why}\n") +
+                        "\nOnly do this if you know the file is safe. It is checked again if the file changes, for example after an update.",
+                        "Approve", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                await Task.Run(() => Approvals.Add(path, commandLine));
+                SetStatus($"{name} is approved. Checking its modules…");
+                if (!cmd && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    var (medium, high) = await Task.Run(() => { ProcessSnapshot.EnsureLoaded(); return Approvals.FlaggedModules(path, HistoryStore.Default); });
+                    string List(List<string> l) => string.Join("\n", l.Take(12).Select(f => "• " + f)) + (l.Count > 12 ? $"\n… and {l.Count - 12} more" : "");
+                    if (medium.Count > 0 && MessageBox.Show(this, $"{name} also uses {medium.Count} flagged modules (DLLs). Approve them too?\n\n{List(medium)}" +
+                            (high.Count > 0 ? $"\n\nNot included, because they are high risk and should be checked one by one:\n{List(high)}" : ""),
+                            "Approve modules", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                        await Task.Run(() => Approvals.AddModules(medium));
+                }
+                SetStatus($"{name} is approved.");
+            }
+        }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not change the approval"); return; }
+        await ApprovalsChanged();
+    }
+
+    async void RemoveApproval_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = ApprovedGrid.SelectedItems.OfType<Approval>().ToList();
+        if (selected.Count == 0) return;
+        try { foreach (var a in selected) Approvals.Remove(a); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Could not remove the approval"); return; }
+        await ApprovalsChanged();
+    }
+
+    async Task ApprovalsChanged()
+    {
+        ApprovedGrid.ItemsSource = Approvals.All();
+        ShowHistory();
+        if (_dlls != null)
+        {
+            foreach (var m in _dlls) Approvals.Update(m);
+            DllGrid.Items.Refresh();
+        }
+        await RefreshProcesses();
     }
 
     // =====================================================================

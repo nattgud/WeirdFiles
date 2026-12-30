@@ -24,6 +24,22 @@ public sealed class HistoryEntry
     public string RiskText => Scoring.Level(Score);
     public string FirstText => FirstSeen.ToString("yyyy-MM-dd HH:mm:ss");
     public string LastText => LastSeen.ToString("yyyy-MM-dd HH:mm:ss");
+    /// <summary>
+    /// True if the user has approved what the entry is about. A suspicious DLL or file is still shown
+    /// when an approved program used it.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsApproved => Category switch
+    {
+        Dll or File => Approvals.IsApproved(FilePath),
+        FileUse => Details.StartsWith(OpenedBy) ? Approvals.IsApproved(ProgramPath) : Approvals.IsApproved(FilePath),
+        _ => Approvals.IsApproved(ProgramPath)
+    };
+    public const string OpenedBy = "Opened by a suspicious process: ";
+    /// <summary>Path of the program that did it (lower case, taken from the key).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ProgramPath => Key?.Split('|') is { Length: > 1 } k ? k[1] : "";
+
     public string PidText => Pid > 0 ? Pid.ToString() : "";
 }
 
@@ -186,7 +202,7 @@ public sealed class HistoryRecorder : IDisposable
     }
 
     /// <summary>Files that were analyzed and found suspicious.</summary>
-    public Dictionary<string, HistoryEntry> WatchedFiles() => _store.OfCategory(HistoryEntry.File)
+    public Dictionary<string, HistoryEntry> WatchedFiles() => _store.OfCategory(HistoryEntry.File).Where(e => !Approvals.IsApproved(e.FilePath))
         .GroupBy(e => e.FilePath, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
     public void RecordProcess(ProcItem p) =>
@@ -196,7 +212,7 @@ public sealed class HistoryRecorder : IDisposable
         _store.Record(HistoryEntry.FileUse, file.Score, p.Name, p.Pid, p.Path, file.FilePath, $"{how}. File: {file.Details}", file.FilePath);
 
     public void RecordFile(ProcItem p, string path) =>
-        _store.Record(HistoryEntry.FileUse, p.Score, p.Name, p.Pid, p.Path, path, "Opened by a suspicious process: " + p.FlagsText, path);
+        _store.Record(HistoryEntry.FileUse, p.Score, p.Name, p.Pid, p.Path, path, HistoryEntry.OpenedBy + p.FlagsText, path);
 
     /// <summary>Windows' and installed programs' own files say nothing, and libraries are covered by the DLL check.</summary>
     public static bool IsInteresting(string path) => !DevicePath.InSystemDirs(path) && !path.StartsWith(@"\Device\") &&
@@ -207,7 +223,7 @@ public sealed class HistoryRecorder : IDisposable
     void SampleNetwork(Dictionary<int, ProcItem> map)
     {
         var hits = NetScanner.GetAll().Where(n => map.TryGetValue(n.Pid, out var p) &&
-            ((p.Score >= Threshold && (n.IsExternal || n.Direction == "Listening")) || (n.IsExternal && Heuristics.IsSystemTool(p.Name)))).ToList();
+            ((p.Score >= Threshold && (n.IsExternal || n.Direction == "Listening")) || (n.IsExternal && !p.Approved && Heuristics.IsSystemTool(p.Name)))).ToList();
         if (hits.Count > 0) RecordConnections(hits.Select(n => (map[n.Pid], n)).ToList());
     }
 
@@ -308,10 +324,17 @@ public static class ProcessSnapshot
     static DateTime _autoLoaded;
     static volatile Dictionary<int, ProcItem> _byPid;
 
+    static volatile bool _stale;
+    /// <summary>The list is evaluated again at the next check.</summary>
+    public static void Invalidate() => _stale = true;
+
     public static AutoStart Auto => _auto;
 
     /// <summary>Looks in the latest list without scanning the system again.</summary>
     public static ProcItem Find(int pid) => _byPid?.GetValueOrDefault(pid);
+
+    public static List<ProcItem> WithPath(string path) =>
+        _byPid?.Values.Where(p => string.Equals(p.Path, path, StringComparison.OrdinalIgnoreCase)).ToList() ?? new();
 
     public static void EnsureLoaded() { if (_byPid == null) Get(); }
 
@@ -322,7 +345,8 @@ public static class ProcessSnapshot
             var pids = new HashSet<int>();
             foreach (var pr in Process.GetProcesses()) { pids.Add(pr.Id); pr.Dispose(); }
             bool autoOld = _auto == null || DateTime.UtcNow - _autoLoaded > TimeSpan.FromMinutes(5);
-            if (_list != null && !autoOld && pids.SetEquals(_pids)) return _list;
+            if (_list != null && !_stale && !autoOld && pids.SetEquals(_pids)) return _list;
+            _stale = false;
 
             if (autoOld) { _auto = AutoStart.Load(); _autoLoaded = DateTime.UtcNow; }
             var list = ProcessScanner.GetAll();
@@ -353,7 +377,7 @@ public static class ModuleScanner
         {
             r.Sig = Signature.Check(r.Path);
             r.Findings = Heuristics.EvaluateModule(r.Path, r.Sig);
-            r.Score = Scoring.Score(r.Findings);
+            Approvals.Update(r);
         });
         return list.OrderByDescending(r => r.Score).ThenBy(r => r.Name).ToList();
     }

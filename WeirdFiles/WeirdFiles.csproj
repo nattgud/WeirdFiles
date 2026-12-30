@@ -14,7 +14,7 @@
     <AssemblyName>WeirdFiles</AssemblyName>
     <RootNamespace>WeirdFiles</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <NoWarn>$(NoWarn);CA1416;SYSLIB0057;CA1806;CS8632;WFAC010</NoWarn>
   </PropertyGroup>
 

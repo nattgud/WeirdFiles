@@ -409,7 +409,7 @@ public static class Heuristics
             try { f = EvaluateProcess(p, map, auto, counts); }
             catch (Exception ex) { f = new List<Finding> { new(Risk.Info, "Analysis error: " + ex.Message) }; }
             p.Findings = f;
-            p.Score = Scoring.Score(f);
+            Approvals.Update(p);
         }
         // Second pass: children of high-risk processes
         foreach (var p in list)
@@ -418,7 +418,7 @@ public static class Heuristics
             {
                 var f = new List<Finding>(p.Findings) { new(Risk.Medium, $"Started by the high-risk process {parent.Name} ({parent.Pid})") };
                 p.Findings = f;
-                p.Score = Scoring.Score(f);
+                Approvals.Update(p);
             }
         }
     }

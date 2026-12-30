@@ -337,6 +337,7 @@ public sealed class RealtimeMonitor : IDisposable
     Thread _thread;
     volatile bool _run;
     DateTime _cleanup = DateTime.UtcNow;
+    int _approvals = Approvals.Version;
 
     /// <summary>Empty when events are being received, otherwise the reason why not.</summary>
     public string Error { get; private set; } = "Not started";
@@ -402,6 +403,11 @@ public sealed class RealtimeMonitor : IDisposable
     {
         if (events.Count == 0) return;
         ProcessSnapshot.EnsureLoaded();
+        if (_approvals != Approvals.Version)
+        {
+            _approvals = Approvals.Version;
+            foreach (var s in _states.Values.SelectMany(l => l)) Approvals.Update(s.Item);
+        }
         var watched = _history.Running ? _history.WatchedFiles() : new();
         var conns = new List<(ProcItem, NetConn)>();
 
@@ -445,7 +451,7 @@ public sealed class RealtimeMonitor : IDisposable
                     OnFile(p, s, e, watched);
                     break;
                 default:
-                    if (_history.Running && (p.Score >= Threshold || Heuristics.IsSystemTool(p.Name)) && ToConn(e) is { IsExternal: true } c)
+                    if (_history.Running && (p.Score >= Threshold || (!p.Approved && Heuristics.IsSystemTool(p.Name))) && ToConn(e) is { IsExternal: true } c)
                         conns.Add((p, c));
                     break;
             }
@@ -477,7 +483,7 @@ public sealed class RealtimeMonitor : IDisposable
         var f = Heuristics.EvaluateProcess(p, map, ProcessSnapshot.Auto, new());
         if (parent is { Score: >= 40, Pid: > 4 }) f.Add(new Finding(Risk.Medium, $"Started by the high-risk process {parent.Name} ({parent.Pid})"));
         p.Findings = f;
-        p.Score = Scoring.Score(f);
+        Approvals.Update(p);
         if (p.Score < Threshold) return;
         if (_history.Running) _history.RecordProcess(p);
         if (_monitor() is { Running: true } m) m.Report(new[] { p });
@@ -491,7 +497,7 @@ public sealed class RealtimeMonitor : IDisposable
         if (sys && (_cleanDlls.Contains(e.Path) || !File.Exists(e.Path))) return;
         var m = new ModRow { Name = Path.GetFileName(e.Path), Path = e.Path, Sig = SigOf(e) };
         m.Findings = Heuristics.EvaluateModule(m.Path, m.Sig);
-        m.Score = Scoring.Score(m.Findings);
+        Approvals.Update(m);
         if (m.Score >= Threshold) _history.RecordDlls(p, new List<ModRow> { m });
         else if (sys) _cleanDlls.Add(e.Path);
     }

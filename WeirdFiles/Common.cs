@@ -49,7 +49,9 @@ public sealed class ProcItem : INotifyPropertyChanged
 
     public string SigText => string.IsNullOrEmpty(Path) ? "" : Sig == null ? "…" : Sig.Short;
     public string Signer => Sig?.Signer ?? "";
-    public string RiskText => Scoring.Level(Score);
+    /// <summary>Approved by the user: the findings are shown, but not counted as a risk.</summary>
+    public bool Approved { get; set; }
+    public string RiskText => Approved ? "Approved" : Scoring.Level(Score);
     public string FlagsText => Scoring.Flags(Findings);
     public string StartedText => Started?.ToString("yyyy-MM-dd HH:mm:ss") ?? "";
     public string ParentDisplay => ParentAlive ? $"{ParentName} ({ParentPid})" : $"(exited, {ParentPid})";
@@ -68,7 +70,9 @@ public sealed class ModRow
     public int Score { get; set; }
     public string SigText => Sig?.Short ?? "";
     public string Signer => Sig?.Signer ?? "";
-    public string RiskText => Scoring.Level(Score);
+    /// <summary>Approved by the user: the findings are shown, but not counted as a risk.</summary>
+    public bool Approved { get; set; }
+    public string RiskText => Approved ? "Approved" : Scoring.Level(Score);
     public string FlagsText => Scoring.Flags(Findings);
 }
 

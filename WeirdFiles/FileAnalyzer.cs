@@ -12,12 +12,15 @@ public sealed class FileReport
     public SignatureInfo Sig { get; set; }
     public string Sha256 { get; set; }
     public int Score { get; set; }
+    public bool Approved { get; set; }
 
     public string ToText()
     {
         var sb = new StringBuilder();
         string lvl = Scoring.Level(Score);
-        sb.AppendLine(lvl == "OK"
+        sb.AppendLine(Approved
+            ? $"VERDICT: APPROVED BY YOU (would otherwise be: {Scoring.Level(Scoring.Score(Findings))})"
+            : lvl == "OK"
             ? $"VERDICT: NO CLEAR WARNING SIGNS (score {Score})"
             : $"VERDICT: {lvl.ToUpper()} RISK (score {Score})");
         sb.AppendLine();
@@ -97,7 +100,8 @@ public static class FileAnalyzer
 
         Streams(path, r);
         Heuristics.PathChecks(path, r.Sig, r.Findings, auto, isProcess: false);
-        r.Score = Scoring.Score(r.Findings);
+        r.Approved = Approvals.IsApproved(System.IO.Path.GetFullPath(path));
+        r.Score = r.Approved ? 0 : Scoring.Score(r.Findings);
         return r;
     }
 

@@ -40,6 +40,14 @@ A Windows tool for investigating suspicious files and processes – for when Win
 - Recorded while WeirdFiles is running, also in the background
 - Uses real-time events from Windows (ETW) for started processes, loaded DLLs, connections and opened files, so even processes that only live for milliseconds are caught. Regular checks run alongside as a backup
 
+**Approved**
+- Approve programs, DLLs and files you know are safe: they are no longer flagged, warned about or added to the history. The findings are still shown
+- An approval applies to exactly that file (SHA256). If the file is replaced or updated, it is checked again
+- Programs that can run any script (PowerShell, Python, Java …) are only approved together with their exact command line
+- When a program is approved, its currently flagged modules can be approved at the same time (never high-risk ones)
+- Programs started by an approved program, and new DLLs it loads, are still checked
+- Stored in `HKEY_LOCAL_MACHINE\SOFTWARE\WeirdFiles`, which only administrators can change
+
 ## Checks
 
 - Authenticode signature – embedded, via Windows security catalogs, and Store/MSIX packages

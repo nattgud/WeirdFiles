@@ -29,14 +29,18 @@
                         <Button Content="Analyze executable" Click="AnalyzeProcFile_Click"/>
                         <Button Content="VirusTotal" Click="ProcVt_Click"/>
                         <Button Content="Open file location" Click="ProcLocation_Click"/>
+                        <Button Content="Approve…" Click="ProcApprove_Click" ToolTip="Stop flagging a program you know is safe (or remove the approval)"/>
                         <Button Content="Kill process" Click="Kill_Click" Foreground="DarkRed"/>
                         <Button Content="Report (selected)" Click="ExportProc_Click"/>
                         <Button Content="Report (all)" Click="ExportList_Click"/>
                     </WrapPanel>
 
                     <DataGrid x:Name="ProcGrid" Grid.Row="1" RowStyle="{StaticResource RiskRow}" SelectionChanged="ProcGrid_SelectionChanged">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu><MenuItem Header="Approve / remove approval…" Click="ProcApprove_Click"/></ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="Risk" Binding="{Binding RiskText}" Width="50"/>
+                            <DataGridTextColumn Header="Risk" Binding="{Binding RiskText}" Width="65"/>
                             <DataGridTextColumn Header="Score" Binding="{Binding Score}" Width="50"/>
                             <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="60"/>
                             <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="170"/>
@@ -65,8 +69,11 @@
                         </TabItem>
                         <TabItem x:Name="DllTab" Header="DLLs">
                             <DataGrid x:Name="DllGrid" RowStyle="{StaticResource RiskRow}" MouseDoubleClick="DllGrid_DoubleClick">
+                                <DataGrid.ContextMenu>
+                                    <ContextMenu><MenuItem Header="Approve / remove approval…" Click="DllApprove_Click"/></ContextMenu>
+                                </DataGrid.ContextMenu>
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="Risk" Binding="{Binding RiskText}" Width="50"/>
+                                    <DataGridTextColumn Header="Risk" Binding="{Binding RiskText}" Width="65"/>
                                     <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="170"/>
                                     <DataGridTextColumn Header="Signature" Binding="{Binding SigText}" Width="105"/>
                                     <DataGridTextColumn Header="Publisher" Binding="{Binding Signer}" Width="170"/>
@@ -116,6 +123,7 @@
                                 <Button Content="VirusTotal" Click="FileVt_Click"/>
                                 <Button Content="Open file location" Click="FileLocation_Click"/>
                                 <Button Content="Search processes again" Click="FileUsersAgain_Click"/>
+                                <Button Content="Approve…" Click="FileApprove_Click" ToolTip="Stop flagging a file you know is safe (or remove the approval)"/>
                                 <Button Content="Export report" Click="ExportFile_Click"/>
                             </WrapPanel>
                         </StackPanel>
@@ -210,6 +218,9 @@
                         </WrapPanel>
                     </StackPanel>
                     <DataGrid x:Name="AlertGrid" RowStyle="{StaticResource RiskRow}" MouseDoubleClick="AlertGrid_DoubleClick">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu><MenuItem Header="Approve / remove approval…" Click="AlertApprove_Click"/></ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" Width="140"/>
                             <DataGridTextColumn Header="Risk" Binding="{Binding RiskText}" Width="60"/>
@@ -249,6 +260,9 @@
                     <TextBlock DockPanel.Dock="Top" Margin="6,2,6,6" TextWrapping="Wrap" Foreground="DimGray"
                                Text="Suspicious activity (medium risk or higher) seen while WeirdFiles is running, also in the background. Windows reports events as they happen, so very short ones are included. Files you analyze that turn out suspicious are followed from then on. Double-click to analyze the file."/>
                     <DataGrid x:Name="HistoryGrid" RowStyle="{StaticResource RiskRow}" MouseDoubleClick="HistoryGrid_DoubleClick">
+                        <DataGrid.ContextMenu>
+                            <ContextMenu><MenuItem Header="Approve / remove approval…" Click="HistoryApprove_Click"/></ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Last seen" Binding="{Binding LastText}" Width="130"/>
                             <DataGridTextColumn Header="First seen" Binding="{Binding FirstText}" Width="130"/>
@@ -258,6 +272,26 @@
                             <DataGridTextColumn Header="PID" Binding="{Binding PidText}" Width="60"/>
                             <DataGridTextColumn Header="What" Binding="{Binding Subject}" Width="450"/>
                             <DataGridTextColumn Header="Findings" Binding="{Binding Details}" Width="*" MinWidth="300"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ================= APPROVED ================= -->
+            <TabItem x:Name="ApprovedTab" Header="  Approved  ">
+                <DockPanel>
+                    <WrapPanel DockPanel.Dock="Top" Margin="2">
+                        <Button Content="Remove approval" Click="RemoveApproval_Click"/>
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Top" Margin="6,2,6,6" TextWrapping="Wrap" Foreground="DimGray"
+                               Text="Files you have approved are not flagged, warned about or added to the history. The approval only applies to exactly this file: if it is changed or updated, it is checked again. Other programs it starts and new DLLs it loads are still checked. To approve, select a process, DLL, warning or history entry and right-click it."/>
+                    <DataGrid x:Name="ApprovedGrid" SelectionMode="Extended">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="170"/>
+                            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="210"/>
+                            <DataGridTextColumn Header="Approved" Binding="{Binding TimeText}" Width="130"/>
+                            <DataGridTextColumn Header="Applies to" Binding="{Binding Scope}" Width="300"/>
+                            <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*"/>
                         </DataGrid.Columns>
                     </DataGrid>
                 </DockPanel>
